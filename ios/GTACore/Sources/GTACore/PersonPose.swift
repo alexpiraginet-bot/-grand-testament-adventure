@@ -491,6 +491,16 @@ public final class PersonActor {
         local[j + 2] = multiply(inverse(lower), foot)
     }
 
+    /// The two soles, the left one first. Empty for somebody far away, and for who does not walk as recorded.
+    var soles: [Sole] {
+        guard let g = gait, level >= 0, level < 3 else { return [] }
+        return [(9, 0.0), (21, g.stride.other)].enumerated().map { i, foot in
+            let a = joint(foot.0), b = joint(foot.0 + 1), p = g.stride.phase - foot.1, phase = p - floor(p)
+            return Sole(at: Point3(x: mix(a.x, b.x, 0.6), y: Double(root.c3.y), z: mix(a.z, b.z, 0.6)), heading: atan2(b.x - a.x, a.z - b.z),
+                        isDown: g.weight > 0.6 ? phase > 0.07 && phase < 0.55 : grips[i].step == nil)
+        }
+    }
+
     /// The ground under him went along.
     private func shiftGrips(_ by: Vec2) {
         guard abs(by.x) + abs(by.z) > 0 else { return }

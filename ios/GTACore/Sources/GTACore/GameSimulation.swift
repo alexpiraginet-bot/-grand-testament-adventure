@@ -177,6 +177,9 @@ public final class GameSimulation {
     public private(set) var calling: Calling?
     /// His speed over the ground as his feet have to show it.
     public internal(set) var pace = 0.0
+    /// What the feet near the eye left in sand and dust.
+    public internal(set) var prints = Footprints()
+    var treads = Treads()
     /// The shoulder of a passer-by against his: how hard, to the right when positive, and how long ago.
     var shove = (power: 0.0, age: 9.0)
     var wellCamera: WellCamera!
@@ -562,6 +565,7 @@ public final class GameSimulation {
         animate(dt)
         accompany(dt)
         perform(dt)
+        step(dt)
         stir(dt)
         neighbours?.float(time, dt, fleet, isWading: motion.wet && ride?.isActive != true) { waterHeight($0, $1) }
 

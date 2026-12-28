@@ -2386,3 +2386,50 @@ Cada leitura leva junto um cálculo de ruído. Nenhum passe novo. As duas imagen
 - Os quadros seguidos foram feitos antes dos dois últimos ajustes, o do horizonte e o de fora do mapa. Conferi que nenhum dos dois muda a imagem no lugar do toldo; nos outros não repeti.
 
 Horas e tokens: **sem medição**.
+
+## 27/12/2026, 23h20 · iPhone em Swift: as pegadas afundam no chão (Claude, ramo `claude/ios-luz`)
+
+Terceira técnica da lista neste ramo. O pé dele agora deixa marca na areia, na poeira da rua e na beira molhada do lago, no lugar e no momento em que a sola apoia de verdade. Os passantes, os discípulos, as pessoas das cenas e o burro montado também deixam, perto da câmera.
+
+**Como ficou** (`Footprints` e `Steps` em GTACore, `troddenAt` em `Shaders.metal`, `footprints` em `QualitySettings`):
+
+- O andar gravado já sabe quando cada sola está plantada. Na hora em que ela desce, fica uma marca do pé esquerdo ou do direito, com o rumo do pé. Quem está parado não deixa nada.
+- A marca é um relevo: fundo chato, parede, e uma borda baixa de areia empurrada. A sombra da parede cai para dentro. São 14 mm na rua, 18 mm na areia seca e 12 mm na areia úmida.
+- Na poeira o fundo escurece 21%. Na areia úmida, até 46%, e bem junto da água ele brilha.
+- Some com o tempo: 170 s na praia, 75 s na poeira. A lâmina da onda e a chuva apagam antes. Nenhuma some de um golpe.
+- Só terra nua guarda marca. Telhado, cais, degrau, quarto e sala não guardam. Pedra, calçamento e seixo cortam a marca no próprio desenho do chão.
+- O casco do burro montado deixa uma marca redonda.
+
+| Nível | Marcas ao mesmo tempo |
+| --- | --- |
+| essencial | 0 |
+| alto | 96 |
+| ultra | 160 |
+| máximo | 240 |
+
+Custo: nenhum passe novo e nenhuma textura nova. O chão lê uma tabela de 48 por 48 quadrados de meio metro, e no máximo quatro marcas por ponto, só onde há marca. A tabela ocupa 17 KB por quadro. No calor e em Pouca Energia valem os números do nível de baixo.
+
+**Como verifiquei:**
+
+- Folha com cinco pares, mesmo lugar, hora e quadro, fora do Git: `gta-ramos/luz/folhas/pegadas.jpg`.
+- No essencial, duas imagens iguais às de antes, ponto a ponto.
+- Dezesseis quadros seguidos no nível alto, na praia e na rua. As marcas ficam presas ao chão enquanto a câmera anda. O tremor da imagem inteira foi de 8,09 para 8,22 na praia e de 9,92 para 9,97 na rua (de 255). Quase todo ele é a própria câmera andando.
+- Oito testes novos de pegadas, um novo de nível e o do calor ampliado. Quebrei as regras de propósito e sete deles falharam. Com as regras de volta, todos passaram.
+- O teste do jogo inteiro anda na rua, sobe num telhado e entra num quarto. Ele mostrou que na rua a sola fica até 6 cm fora do mapa do terreno; a primeira tolerância, de 4,5 cm, perdia passos.
+
+**Tentativas rejeitadas:**
+
+- Marca de 5,5 mm e 13% mais escura na rua: não se via.
+- Parede larga, de 2,2 cm, na areia: parecia um sulco, não uma sola.
+- Contorno muito irregular: o calcanhar saía em bloco. Ficou com pouco mais da metade daquilo.
+- Apagar as marcas mais velhas pela conta de quantas havia: elas sumiam cedo. Agora só começam a ceder depois de 55% do limite.
+
+**Limites:**
+
+- Tempo de placa: **sem medição**. Nenhum iPhone e nenhum Xcode viu este código.
+- A câmera do jogo corta o chão logo atrás dele. Andando para a frente, quem joga quase não vê as próprias pegadas: elas aparecem quando ele volta, vira ou para, e nas marcas dos outros.
+- Na sombra da rua às 9 h a marca é discreta. Ao sol baixo e na areia ela é clara.
+- Galinhas e burros soltos não deixam marca. A marca não muda a silhueta do chão, só a luz.
+- Na beira molhada, a espuma acaba numa linha reta e dura sobre a areia. Já era assim antes; não mexi.
+
+Horas e tokens: **sem medição**.

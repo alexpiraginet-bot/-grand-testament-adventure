@@ -37,6 +37,8 @@ struct FrameState {
     var bread: [Mat4] = []
     /// The light of the moment in which he heals: where, and how strong, 0...1.
     var grace: (at: Point3, strength: Double)?
+    /// What the feet left in sand and dust.
+    var prints = Footprints()
     /// How little the eyes see through which the player looks, 0...1.
     var haze = 0.0
     /// The winch of the well while he works there.
@@ -65,6 +67,7 @@ struct FrameState {
     private static let maxWake = 2048 + 4 * SwimWake.mostVertices, wakeOffset = (cordOffset + maxCords * MemoryLayout<CordSegment>.stride + 255) & ~255
     private static let mirrorOffset = (wakeOffset + maxWake * MemoryLayout<BoatWake.Vertex>.stride + 255) & ~255
     private static let clothOffset = mirrorOffset + 1024, clothRoom = 16384
+    private static let printOffset = (clothOffset + clothRoom + 255) & ~255
 
     private let assets: SceneAssets
     let screen: Screen
@@ -171,7 +174,7 @@ struct FrameState {
             clothShadow: try make.shadow("softShadow"), netShadow: try make.shadow("softShadow", "sceneryShadowCutout")))
         shadowDepth = try make.depth(.less, write: true)
         shadowMap = try make.shadowMap(assets.settings.shadowMapSize)
-        ring = try make.ring(Self.clothOffset + Self.clothRoom)
+        ring = try make.ring(Self.printOffset + PrintField.stride)
         var unit = Mat4.identity
         guard let one = device.makeBuffer(bytes: &unit, length: 64, options: .storageModeShared) else { throw LoadError("Memória insuficiente para a imagem.") }
         identity = one
@@ -309,6 +312,9 @@ struct FrameState {
             }
         }
         buffer.contents().storeBytes(of: u, as: FrameUniforms.self)
+        let ahead = s.camera.target, eye = s.camera.eye, far = max(0.01, hypot(ahead.x - eye.x, ahead.z - eye.z))
+        s.prints.field(eye: Vec2(eye.x, eye.z), toward: Vec2((ahead.x - eye.x) / far, (ahead.z - eye.z) / far), time: s.time, most: screen.settings.footprints)
+            .write(to: buffer.contents() + Self.printOffset)
         if mirror != nil { buffer.contents().storeBytes(of: mirrored(u), toByteOffset: Self.mirrorOffset, as: FrameUniforms.self) }
 
         let leaves = (buffer.contents() + Self.doorOffset).bindMemory(to: Village.Instance.self, capacity: Self.maxDoors)
@@ -597,7 +603,7 @@ struct FrameState {
         e.setCullMode(.back)
         e.setDepthStencilState(scenery.writeDepth)
         e.setRenderPipelineState(mirrorLand)
-        bindGround(e, mirror: nil)
+        bindGround(e, buffer, mirror: nil)
         draw(e, assets.ground.mesh, assets.ground.parts, visible: shows)
         region?.drawLand(e, near: eye, visible: shows)
         if let distant = assets.distant {
@@ -612,13 +618,14 @@ struct FrameState {
         e.endEncoding()
     }
 
-    private func bindGround(_ e: MTLRenderCommandEncoder, mirror: MTLTexture?) {
+    private func bindGround(_ e: MTLRenderCommandEncoder, _ buffer: MTLBuffer, mirror: MTLTexture?) {
         for (i, map) in [assets.albedo, assets.detail, shadowMap, assets.soilMap, assets.gravel, assets.gravelNormal, assets.gravelRoughness,
                          assets.roadPages, assets.roadMap, assets.stones, assets.stoneRelief, assets.waves, assets.sky, mirror ?? assets.waves,
                          assets.houses.colors, assets.houses.forms, assets.heights, assets.regionHeights].enumerated() {
             e.setFragmentTexture(map, index: i)
         }
         e.setVertexBuffer(identity, offset: 0, index: 2)
+        e.setFragmentBuffer(buffer, offset: Self.printOffset, index: 2)
     }
 
     private func drawScene(_ commands: MTLCommandBuffer, _ buffer: MTLBuffer, _ u: FrameUniforms, _ t: Screen.Targets, _ near: [Village.Draw]) {
@@ -673,7 +680,7 @@ struct FrameState {
         plants.drawWild(e, .scene, region?.shrubs)
         e.setCullMode(.back)
         e.setRenderPipelineState(landPipeline)
-        bindGround(e, mirror: t.mirror?.color)
+        bindGround(e, buffer, mirror: t.mirror?.color)
         let eye = Float3(u.eye.x, u.eye.y, u.eye.z)
         draw(e, assets.ground.mesh, assets.ground.parts, visible: shows)
         region?.drawLand(e, near: eye, visible: shows)

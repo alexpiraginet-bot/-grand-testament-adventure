@@ -271,6 +271,9 @@ public final class HeroBody {
         feet?.apply(speed, dt, weight: walkWeight, clock: walkTime, load: load, boarding: s.boarding)
     }
 
+    /// His sandals on the ground. Empty when his feet do not go as a person was recorded.
+    var soles: [Sole] { feet?.soles ?? [] }
+
     private func mark() {
         rig.root.refresh()
         func at(_ j: Joint) -> Point3 { Point3(j.world.position) }

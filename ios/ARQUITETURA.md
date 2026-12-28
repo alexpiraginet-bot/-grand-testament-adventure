@@ -87,6 +87,9 @@ o desenho usa poucos passes grandes, e o que não sai do passe fica sem memória
 O MetalFX temporal pede o deslocamento de cada ponto entre dois quadros, também para corpos animados. Entra depois da
 sombra de contato, e só com medição num iPhone.
 
+As pegadas não têm passe nem malha: `Footprints` guarda onde cada sola apoiou, e o chão lê as que estão perto numa tabela
+do quadro (`PrintField`, o mesmo desenho nos dois lados).
+
 ## 6. Orçamento por quadro
 
 São **metas de projeto, sem medição** em aparelho. Um iPhone físico decide.

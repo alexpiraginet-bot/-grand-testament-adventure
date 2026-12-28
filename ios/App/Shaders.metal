@@ -677,9 +677,77 @@ static float3 grassTone(float2 xz) {
     return mix(mix(float3(0.058, 0.092, 0.020), float3(0.128, 0.152, 0.040), noise(xz * 0.19 + 3)), float3(0.292, 0.248, 0.104), dry * 0.8);
 }
 
+/// The prints of feet near the eye: `PrintField` of GTACore/Shore/Footprints.swift.
+struct Print {
+    float4 at;      // x, z, sine and cosine of the heading
+    float4 form;    // length beside a man's, depth, side (-1 left, 1 right, 0 a hoof), how far the edges have crumbled
+};
+constant float printSquares = 48;
+struct PrintField {
+    float4 window;  // corner, squares per metre, how many prints
+    packed_uchar4 squares[2304];
+    Print prints[255];
+};
+
+/// What the feet did to the ground here.
+struct Trodden {
+    float2 slope;   // how the ground rises to the east and to the south, for a print one metre deep
+    float in, rim, shade;
+};
+
+static float4 ramp(float4 x, float a, float b) { float4 t = saturate((x - a) / (b - a)); return t * t * (3 - 2 * t); }
+
+/// At four places at once, so that the slope needs no neighbours in the picture and stays the same while the eye moves. `soft` is how wide the wall of a print
+/// is, in metres, and `to` where the sun stands: the wall on that side throws its shadow into the print.
+static Trodden troddenAt(float2 xz, float soft, float pixel, float2 to, const device PrintField &field) {
+    Trodden o;
+    o.slope = 0;
+    o.in = o.rim = o.shade = 0;
+    float2 square = floor((xz - field.window.xy) * field.window.z);
+    if (field.window.w < 1 || min(square.x, square.y) < 0 || max(square.x, square.y) >= printSquares) return o;
+    packed_uchar4 here = field.squares[int(square.y * printSquares + square.x)];
+    const float e = 0.003f;
+    // No edge in loose ground is a clean line.
+    xz += (noise(xz * 43) - 0.5f) * 0.32f * soft;
+    float4 east = xz.x + float4(0, e, 0, to.x * 0.017f), south = xz.y + float4(0, 0, e, to.y * 0.017f), pressed = 0, risen = 0;
+    for (int k = 0; k < 4; k++) {
+        int number = here[k];
+        if (number == 0) break;
+        Print p = field.prints[number - 1];
+        float4 dx = east - p.at.x, dz = south - p.at.y;
+        // To the outside of the foot and to its toes.
+        float side = p.form.z, size = max(p.form.x, 0.4f);
+        float4 out = (dx * p.at.w + dz * p.at.z) / size, ahead = (dx * p.at.z - dz * p.at.w) / size, d;
+        float w = max(soft * (1 + 1.6f * p.form.w), pixel);
+        if (side == 0) {
+            // A small hoof, open behind.
+            d = sqrt(out * out + ahead * ahead * 0.78f) - 0.037f + 0.016f * saturate(-ahead * 40) * (1 - ramp(abs(out), 0, 0.016f));
+        } else {
+            out *= side;
+            // The sandal: narrow at the heel, wide at the ball, hollow at the inside of the arch.
+            float4 along = saturate((ahead + 0.098f) / 0.186f), bow = 4 * along * (1 - along);
+            out += 0.010f * bow - 0.004f;
+            d = sqrt(out * out + (ahead + 0.098f - 0.186f * along) * (ahead + 0.098f - 0.186f * along)) - 0.036f - 0.014f * along + 0.011f * bow * saturate(0.5f - out * 40);
+        }
+        float4 in = (1 - ramp(d, -w, 0.35f * w)) * p.form.y;
+        // Heel and ball carry him.
+        if (side != 0) in *= 0.72f + 0.28f * ramp(abs(ahead + 0.012f), 0.03f, 0.10f);
+        float4 rim = saturate(1 - abs(d - 0.8f * w) / (1.1f * w));
+        rim = rim * rim * (3 - 2 * rim) * p.form.y;
+        risen = max(risen * (1 - in), rim * (1 - pressed));
+        pressed = max(pressed, in);
+    }
+    float4 high = 0.34f * risen - pressed;
+    o.slope = float2(high.y - high.x, high.z - high.x) / e;
+    o.in = pressed.x;
+    o.rim = risen.x;
+    o.shade = saturate(high.w - high.x);
+    return o;
+}
+
 /// The materials `ground-r16` of src/ground-surface.ts and `galilee-land-r17` of src/galilee-land-surface.ts: gravel far away, worn
 /// soil in the village, sand at the lake, fields and rock on the hills, and the same roads over all of it.
-fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[buffer(1)]],
+fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[buffer(1)]], const device PrintField &prints [[buffer(2)]],
                              texture2d_array<float> albedoMap [[texture(0)]], texture2d_array<float> detailMap [[texture(1)]],
                              depth2d_array<float> shadowMap [[texture(2)]], texture2d<float> soilMap [[texture(3)]],
                              texture2d<float> gravelMap [[texture(4)]], texture2d<float> gravelNormalMap [[texture(5)]],
@@ -736,7 +804,7 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
 
     float away = distance(in.world, f.eye.xyz), bar = in.world.y, open = 1, lit = 1, gloss = 0;
     // The street: earth that feet have packed, with the rubble swept to the walls. Only the richest towns paved theirs.
-    float street = soil * (1 - sand);
+    float street = soil * (1 - sand), bare = 1;
     // Thousands of steps leave it uneven.
     float trampled = (noise(xz * 2.3) * 0.6 + noise(xz * 5.1 + 3) * 0.4) * 0.03 * (1 - smoothstep(12.0, 30.0, away));
     float3 trodden = raised(n, in.world, trampled) - n;
@@ -754,6 +822,7 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
             m.relief = mix(m.relief, p.relief, k);
             m.roughness = mix(m.roughness, p.roughness, k);
             m.open = min(mix(m.open, p.open, k), 1 - 0.4 * smoothstep(-0.22, -0.03, p.height - (0.98 - 0.62 * loose)) * (1 - k));
+            bare -= 0.8 * k * street;
         }
         for (int i = 0; i < 2; i++) {
             float laid = town * path * (1 - smoothstep(pavedTowns[i].z * 0.9, pavedTowns[i].z, distance(xz, pavedTowns[i].xy)));
@@ -764,6 +833,7 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
             m.relief = mix(m.relief, p.relief, k);
             m.roughness = mix(m.roughness, p.roughness, k);
             m.open = mix(m.open, p.open, k);
+            bare *= 1 - k;
         }
         albedo = mix(albedo, m.color * (1 - contact * 0.2), street);
         bent = normalize(mix(bent, normalize(m.relief + float3(n.x, 0, n.z)) + trodden, street));
@@ -772,6 +842,7 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
     }
 
     // The beach: shingle above the swash, single stones in the wet sand, more of them under the water.
+    float moist = 0;
     if (sand > 0.02 && away < 260) {
         float drift = noise(xz * 0.17) * 0.62 + noise(xz * 0.53 + 19) * 0.38;
         float amount = mix(0.74, 1.12, smoothstep(0.022, 0.06, bar + (drift - 0.5) * 0.05)) - 0.8 * smoothstep(0.58, 0.8, drift);
@@ -787,6 +858,8 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
         open = mix(open, s.open, part);
         lit = mix(lit, s.lit, part);
         gloss = damp * part * (1 - s.cover * 0.65) * smoothstep(-0.03, -0.004, bar);
+        bare *= 1 - s.cover * part;
+        moist = damp * part;
     }
     float below = max(-bar, 0.0);
     if (below > 0) {
@@ -834,6 +907,28 @@ fragment float4 landFragment(LandVaryings in [[stage_in]], constant Frame &f [[b
     float worn_ = saturate(covered + (mottling - 0.89) * covered * (1 - covered) * 1.8) * (1 - smoothstep(450.0, 990.0, range)) * smoothstep(0.25, 1.15, in.world.y);
     albedo = mix(albedo, earth * float3(2.5, 2.4, 2.22) * (mottling * 0.52 + 0.48), worn_ * 0.92);
     roughness = mix(roughness, 0.86, worn_);
+    if (!mirrored && away < 14 && below <= 0.02) {
+        // Feet sink into the sand and leave the dust of the street smooth. Under the dry sand it is damp, and near the swash water stays in the print.
+        float pixel = 0.6 * max(length(dx), length(dy)), loose = bare * (1 - smoothstep(0.15, 0.5, meadow)) * (1 - smoothstep(0.0, 0.02, below)) * (1 - smoothstep(0.02, 0.05, pixel));
+        if (loose > 0.01) {
+            float3 l = f.sun.xyz;
+            float firm = max(moist, 0.7 * f.weather.y * (1 - sand));
+            Trodden t = troddenAt(xz, mix(mix(0.012, 0.017, sand), 0.009, firm), pixel, normalize(l.xz + 1e-4), prints);
+            float some = max(t.in, t.rim);
+            if (some > 0.002) {
+                float deep = loose * mix(0.014, mix(0.018, 0.012, moist), sand) * (1 + 0.6 * firm * (1 - sand));
+                bent = normalize(mix(bent, n, 0.8 * t.in * loose) - float3(t.slope.x, 0, t.slope.y) * deep);
+                lit *= 1 - 0.75 * loose * t.shade * saturate(deep * 60 * length(l.xz) / max(l.y, 0.15));
+                open *= 1 - loose * t.in * saturate(deep * 30);
+                float under = sand * (1 - smoothstep(0.05, 0.24, bar));
+                albedo *= 1 - loose * t.in * mix(0.21, 0.46 - 0.2 * moist, under);
+                albedo *= 1 + 0.13 * loose * t.rim * (1 - moist);
+                float full = loose * t.in * sand * (1 - smoothstep(0.004, 0.02, bar));
+                roughness = mix(roughness, 0.16, full);
+                gloss = max(gloss, 0.9 * full);
+            }
+        }
+    }
     // The air between the hills. The haze of the village would hide them.
     float air = smoothstep(1100.0, 10800.0, range) * outside * 0.72 * f.origin.w;
     albedo = mix(albedo, float3(0.075, 0.124, 0.168) * wide, air);

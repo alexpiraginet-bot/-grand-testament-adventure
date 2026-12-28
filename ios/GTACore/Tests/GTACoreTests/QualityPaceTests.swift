@@ -34,8 +34,8 @@ final class QualityPaceTests: XCTestCase {
             var s = p.settings
             let own = QualitySettings(tier), lower = QualitySettings(tier.lower)
             XCTAssertLessThan(s.detail, own.detail, "\(tier)")
-            XCTAssertEqual([s.edgeLooks, s.edgeSamples, s.airLooks], [lower.edgeLooks, lower.edgeSamples, lower.airLooks], "\(tier)")
-            (s.edgeLooks, s.edgeSamples, s.airLooks) = (own.edgeLooks, own.edgeSamples, own.airLooks)
+            XCTAssertEqual([s.edgeLooks, s.edgeSamples, s.airLooks, s.footprints], [lower.edgeLooks, lower.edgeSamples, lower.airLooks, lower.footprints], "\(tier)")
+            (s.edgeLooks, s.edgeSamples, s.airLooks, s.footprints) = (own.edgeLooks, own.edgeSamples, own.airLooks, own.footprints)
             (s.tier, s.renderScale, s.maxPixels, s.framesPerSecond, s.detail) = (own.tier, own.renderScale, own.maxPixels, own.framesPerSecond, own.detail)
             XCTAssertEqual(s, own)
             p.heat = .cool
@@ -66,6 +66,13 @@ final class QualityPaceTests: XCTestCase {
         XCTAssertGreaterThan(looks[1], 0)
         // They are read at a quarter of the pixels, from the depth that the contact shade needs as well.
         for tier in QualityTier.allCases { XCTAssertTrue(QualitySettings(tier).contactShade || QualitySettings(tier).airLooks == 0, "\(tier)") }
+    }
+
+    func testTheWeakestLevelKeepsNoPrints() {
+        let most = QualityTier.allCases.map { QualitySettings($0).footprints }
+        XCTAssertEqual(most[0], 0)
+        XCTAssertEqual(most, Array(Set(most)).sorted())
+        XCTAssertLessThanOrEqual(most.last!, PrintField.most)
     }
 
     func testLowPowerIsOneLevelLessAtHalfThePace() {
