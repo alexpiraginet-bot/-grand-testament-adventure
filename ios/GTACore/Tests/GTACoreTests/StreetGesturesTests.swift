@@ -52,10 +52,11 @@ private final class CircleWatch {
 
 final class StreetGesturesTests: XCTestCase {
     /// An open place by the houses, with people round about, and three others.
-    private static let square = Vec2(-3.6, 77), places = [square, Vec2(-3.6, 60), Vec2(10, 40), Vec2(-20, 30)]
+    private static let square = Vec2(-3.6, 77), places = [square, Vec2(-3.6, 60), Vec2(10, 55), Vec2(-20, 30)]
 
     private func player(_ memory: PhoneMemory = PhoneMemory(), at: Vec2 = square, resume: Bool = false) throws -> (WayPlayer, CircleWatch) {
         let p = try WayPlayer(memory: memory, at: at, heading: 3, resume: resume, missions: MissionPlayer.book())
+        XCTAssertTrue(p.g.canStand(at), "\(at) is no place to stand")
         p.run(1)
         return (p, CircleWatch(p))
     }
@@ -123,7 +124,7 @@ final class StreetGesturesTests: XCTestCase {
         let levels: [StreetActivity] = [.light, .high, .ultra, .max]
         XCTAssertEqual(levels.map(\.listeners), levels.map(\.listeners).sorted())
         for (activity, least) in [(StreetActivity.light, 4), (.max, 8)] {
-            let (p, w) = try player(at: Vec2(10, 40))
+            let (p, w) = try player(at: Vec2(10, 55))
             w.crowd.activity = activity
             p.run(1)
             p.run(56, gesture: .teach)
@@ -190,7 +191,7 @@ final class StreetGesturesTests: XCTestCase {
     }
 
     func testTheyTellWhatTheyHeardAndRememberIt() throws {
-        let memory = PhoneMemory(), (p, w) = try player(memory, at: Vec2(10, 40)), g = p.g
+        let memory = PhoneMemory(), (p, w) = try player(memory, at: Vec2(10, 55)), g = p.g
         p.run(48, gesture: .teach)
         let there = Set(w.circle.of(.lesson).filter { $0.phase == .staying }.map(\.r.id)), before = w.words.count
         g.gestures.use(.finish)
@@ -200,7 +201,7 @@ final class StreetGesturesTests: XCTestCase {
         // Of the good ground he has not spoken yet.
         XCTAssertFalse(w.words.contains("Quero que a minha terra seja boa."))
         _ = g.checkpoint(now: 2)
-        let (q, _) = try player(memory, at: Vec2(10, 40), resume: true)
+        let (q, _) = try player(memory, at: Vec2(10, 55), resume: true)
         XCTAssertEqual(q.g.gestures.memory.friends.count, g.gestures.memory.friends.count)
         XCTAssertEqual(q.g.people?.crowd.guests, [], "whoever closes the game leaves nobody standing there")
         XCTAssertFalse(q.g.gestures.isActive)
@@ -285,8 +286,15 @@ final class StreetGesturesTests: XCTestCase {
         let guest = try XCTUnwrap(w.circle[r.id])
         XCTAssertEqual(guest.phase, .following)
         XCTAssertTrue(p.run(3) { !w.words.isEmpty })
-        var gaps: [Double] = [], near = 9.0
-        w.each = { gaps.append(distance(r.pos, g.hero.pos)); near = min(near, gaps.last!) }
+        var near = 9.0, onWay = 0, tall = 0, wide = 0, last = g.hero.pos
+        w.each = {
+            near = min(near, distance(r.pos, g.hero.pos))
+            defer { last = g.hero.pos }
+            guard distance(g.hero.pos, last) > 0.8 / 30 else { return }
+            onWay += 1
+            if self.isSeen(r, g, 0.46) { tall += 1 }
+            if self.isSeen(r, g, 2.17) { wide += 1 }
+        }
         for goal in [Vec2(-3.6, 62), Vec2(-3.6, 76), Vec2(-3.6, 60)] {
             XCTAssertTrue(p.go(to: goal, seconds: 40), p.where)
             XCTAssertEqual(guest.phase, .following, w.state)
@@ -300,12 +308,20 @@ final class StreetGesturesTests: XCTestCase {
             XCTAssertLessThan(abs(turnBetween(r.heading, heading(from: at, to: g.hero.pos))), 0.6, "he looks at him")
         }
         XCTAssertGreaterThan(near, 0.55, "he does not push")
+        XCTAssertGreaterThan(Double(wide), Double(onWay) * 0.7, "the player sees who walks with him")
         XCTAssertTrue(p.press("Seguir seu caminho"))
         let before = w.words.count
         XCTAssertTrue(p.run(4) { guest.phase == .leaving })
         XCTAssertTrue(p.run(4) { w.words.count > before }, "he says goodbye")
         XCTAssertTrue(p.run(90) { w.circle.guests.isEmpty }, w.state)
         XCTAssertEqual(w.faults, [])
+    }
+
+    /// His head is in the picture of a screen of that shape.
+    private func isSeen(_ r: Resident, _ g: GameSimulation, _ aspect: Double) -> Bool {
+        let c = g.camera(portrait: aspect < 1, aspect: aspect), way = atan2(c.target.x - c.eye.x, -(c.target.z - c.eye.z)), x = r.pos.x - c.eye.x, z = r.pos.z - c.eye.z
+        let ahead = x * sin(way) - z * cos(way), side = x * cos(way) + z * sin(way)
+        return ahead > 0.6 && abs(side) < ahead * tan(c.fov * .pi / 360) * aspect
     }
 
     func testAfterSomeStreetsHeTakesHisLeave() throws {
@@ -320,7 +336,7 @@ final class StreetGesturesTests: XCTestCase {
     }
 
     func testNeverMoreThanAFew() throws {
-        let (p, w) = try player(at: Vec2(10, 40)), g = p.g
+        let (p, w) = try player(at: Vec2(-3.6, 60)), g = p.g
         for _ in 0..<StreetCircle.companions {
             let r = try inFront(p, w)
             p.run(4.4, gesture: .call)
@@ -337,7 +353,7 @@ final class StreetGesturesTests: XCTestCase {
     // MARK: What is stronger than a gesture
 
     func testAtNightTheyGoHome() throws {
-        let (p, w) = try player(at: Vec2(10, 40)), g = p.g, circle = w.circle
+        let (p, w) = try player(at: Vec2(10, 55)), g = p.g, circle = w.circle
         p.run(20, gesture: .teach)
         XCTAssertFalse(circle.guests.isEmpty)
         g.home.clock.skip(to: 21.5)
@@ -348,7 +364,7 @@ final class StreetGesturesTests: XCTestCase {
     }
 
     func testAMissionTakesHimFromTheCircle() throws {
-        let (p, w) = try player(at: Vec2(10, 40)), g = p.g
+        let (p, w) = try player(at: Vec2(10, 55)), g = p.g
         p.run(25, gesture: .teach)
         XCTAssertGreaterThan(w.circle.guests.count, 1)
         let there = w.circle.guests.map(\.r)
@@ -363,7 +379,7 @@ final class StreetGesturesTests: XCTestCase {
 
     /// He wakes up somewhere else or is put somewhere: nobody is left standing round an empty place.
     func testNobodyIsLeftWaiting() throws {
-        let (p, w) = try player(at: Vec2(10, 40)), g = p.g
+        let (p, w) = try player(at: Vec2(10, 55)), g = p.g
         p.run(30, gesture: .teach)
         XCTAssertGreaterThan(w.circle.guests.count, 1)
         // Where he can still see them they walk.

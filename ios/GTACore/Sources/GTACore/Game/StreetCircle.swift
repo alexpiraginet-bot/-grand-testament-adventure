@@ -27,6 +27,8 @@ final class StreetCircle {
         /// He was on the way with him before he took the bread.
         fileprivate var goesOn = false
         fileprivate var search: FootpathSearch?, points: [Vec2] = [], stuck = 0.0, tries = 0, crumb = 0, look = 0.0, rest: Vec2?, isLost = false, isShut = false, isOver = false
+        /// On his right 1, on his left -1, behind him 0.
+        fileprivate(set) var side = 0.0
         /// What his hands do while he stands there, and the bread that he has got: 1 is the whole piece.
         var does = Gesture.idle, bread = 0.0
 
@@ -42,6 +44,8 @@ final class StreetCircle {
 
     /// Never more than these go with him, for so many seconds and so far from where they were.
     static let companions = 3, longest = 95.0, farthest = 75.0
+    /// So far from him goes whoever walks beside him.
+    static let apart = 1.15
     /// Nobody leaves his errand for him from farther away.
     static let hearing = 26.0
 
@@ -308,20 +312,31 @@ final class StreetCircle {
         }
         if g.rest != nil { (g.rest, g.stuck, g.look) = (nil, 0, 0) }
         g.look -= dt
-        if g.look <= 0 || g.points.isEmpty {
-            g.look = 0.2
-            let back = 1.75 + 1.15 * Double(row / 2) + 0.35 * Double(row % 2), side = row % 2 == 0 ? 0.6 : -0.6
-            g.crumb = max(g.crumb, trail.first)
-            while g.crumb < trail.last, distance(r.pos, trail[g.crumb]) < 0.55 || distance(trail[g.crumb], r.pos) > distance(trail[g.crumb + 1], r.pos) { g.crumb += 1 }
-            guard let spot = trail.behind(back) else { stand(g, facing: hero.pos, dt); return }
-            let beside = Vec2(spot.at.x - spot.way.z * side, spot.at.z + spot.way.x * side)
-            if let q = [beside, spot.at].first(where: { mesh.canWalk(r.pos, $0) }) { (g.points, g.crumb) = ([q], max(g.crumb, trail.last - Int(back / HeroTrail.step) - 2)) } else { g.points = [trail[min(g.crumb + 1, trail.last)]] }
-        }
+        if g.look <= 0 || g.points.isEmpty { g.look = 0.2; aim(g, row) }
         // His own pace, a little faster when he has fallen behind.
         let left = g.points.first.map { distance($0, r.pos) } ?? 0
-        if left < 0.3 && hero.pace < 0.3 { stand(g, facing: hero.pos, dt); return }
-        walk(g, pace(r, clamp(hero.pace * 0.9 + (left - 0.5) * 0.7, 0.55, 2.35)), dt)
+        if g.points.isEmpty || left < 0.3 && hero.pace < 0.3 { stand(g, facing: hero.pos, dt); return }
+        walk(g, pace(r, clamp(hero.pace * 0.9 + (left - (g.side == 0 ? 0.5 : 0.2)) * 0.7, 0.55, 2.35)), dt)
         if g.stuck > 2.5 { g.stuck = 0; g.look = 0; if g.crumb < trail.last { g.crumb += 1 } }
+    }
+
+    /// Where he goes next. Two walk beside him, where the player sees them, as long as the street has room there; the others go in his steps.
+    private func aim(_ g: Guest, _ row: Int) {
+        let r = g.r, way = Vec2(sin(hero.heading), -cos(hero.heading))
+        for side in row > 1 || distance(r.pos, hero.pos) > 5 ? [] : g.side == 0 ? [1.0, -1] : [g.side, -g.side] where !guests.contains(where: { $0 !== g && $0.phase == .following && $0.side == side }) {
+            // A little ahead of that place, for he goes on meanwhile.
+            let q = Vec2(hero.pos.x - way.z * Self.apart * side, hero.pos.z + way.x * Self.apart * side), ahead = hero.pace * 0.45 - 0.1, to = Vec2(q.x + way.x * ahead, q.z + way.z * ahead)
+            guard mesh.canWalk(hero.pos, q), mesh.canWalk(q, to), mesh.canWalk(r.pos, to) else { continue }
+            (g.side, g.points, g.crumb) = (side, [to], max(g.crumb, trail.last - 2))
+            return
+        }
+        g.side = 0
+        let back = 1.75 + 1.15 * Double(row / 2) + 0.35 * Double(row % 2), side = row % 2 == 0 ? 0.6 : -0.6
+        g.crumb = max(g.crumb, trail.first)
+        while g.crumb < trail.last, distance(r.pos, trail[g.crumb]) < 0.55 || distance(trail[g.crumb], r.pos) > distance(trail[g.crumb + 1], r.pos) { g.crumb += 1 }
+        guard let spot = trail.behind(back) else { g.points = []; return }
+        let beside = Vec2(spot.at.x - spot.way.z * side, spot.at.z + spot.way.x * side)
+        if let q = [beside, spot.at].first(where: { mesh.canWalk(r.pos, $0) }) { (g.points, g.crumb) = ([q], max(g.crumb, trail.last - Int(back / HeroTrail.step) - 2)) } else { g.points = [trail[min(g.crumb + 1, trail.last)]] }
     }
 
     /// The nearest place where he may wait.
