@@ -3894,3 +3894,18 @@ Resultado que a sessão do Mac mandou, tudo em simulador:
 **Não refeito nesta versão:** 30 minutos de memória, as 48 fotos de câmera (nenhum defeito na `b6f3773`) e as varreduras. **Fica:** "× 0" cortado na letra gigante, e letras do jogo que crescem pouco nela.
 
 Nada foi assinado nem enviado à Apple.
+
+## 28/12/2026, 09h · iPhone em Swift: manchas laranja no rosto, achadas e retiradas (Claude, ramo `claude/ios-nativo-swift-250a68`)
+
+**A `5d18535` não deve ser enviada.** A revisão independente da frente da luz achou, em fotos de perto, manchas laranja no rosto, no pescoço e nas mãos de Jesus e na roupa de Simão, com o sol baixo ou de lado. O defeito estava também na versão separada para o TestFlight. Eu tinha olhado fotos de corpo inteiro e não vi.
+
+- **Causa:** o efeito de luz através da pele media a espessura no mapa de sombras, que tem um ponto a cada 2 cm. Toda pele perto da borda entre luz e sombra parecia fina. A regra que escolhia "pele" pela cor também pegava tecido marrom.
+- **Conserto (`39c4753`):** o efeito saiu inteiro. Toldos, velas e folhas contra o sol continuam. Rosto às 8 h, 12 h e 17 h, Simão às 10 h, 12 h e 17 h, nos níveis alto e máximo: sem manchas.
+- **Poeira do entardecer:** estava lavando as sombras. De 0,008 para 0,0045, os 5% mais escuros de Magdala às 17h12 foram de 34 para 25 (de 255); os quadros do vídeo de referência têm de 23 a 27. Às 10 h, de 26 para 23.
+- Três contas dos shaders tinham as bordas invertidas, o que o Metal não garante. Uma saiu com o efeito e duas foram escritas do jeito certo.
+
+**Mac gratuito do GitHub ligado de novo**, com o Xcode 27.3 e só na máquina padrão. Na primeira execução o app compilou para iPhone, e os testes não compilaram: uma função minha tinha o mesmo nome de uma que todo teste já tem no macOS. No Linux isso não aparece. Corrigido em `23f8f34`.
+
+**Conferido aqui:** 28 testes das classes tocadas, tipos do app, 26 lugares do orçamento de triângulos e 15 lugares sem imagem preta nem ponto sem número (dois deles na segunda tentativa: um arquivo não abriu com o disco ocupado). A suíte inteira fica com o Mac do GitHub. **Fica à vista:** de muito perto e de frente, a manga dele mostra uma emenda de pano no peito. O resto da frente da luz (desfoque, ar próximo) está sendo juntado em ramo separado. Nada foi assinado nem enviado à Apple.
+
+Horas e tokens: **sem medição**.
