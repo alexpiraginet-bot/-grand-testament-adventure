@@ -3,17 +3,40 @@
 import Foundation
 
 public final class Face {
+    /// How a face is while nothing moves it, from the pose of its file on. The sculptures stare: the upper lid leaves the iris bare, the inner ends of the brows are
+    /// pressed down and the corners of the mouth hang.
+    public struct Rest: Sendable, Equatable {
+        /// Degrees that the upper lids come down, and how many more for each degree that he looks down.
+        public var lids = 0.0, follow = 0.5
+        /// Millimetres that the brows go up, degrees that their inner ends turn up, and millimetres that the corners of the mouth go up. The skin takes only a part of it.
+        public var brows = 0.0, turn = 0.0, corners = 0.0
+        public init(lids: Double = 0, follow: Double = 0.5, brows: Double = 0, turn: Double = 0, corners: Double = 0) {
+            (self.lids, self.follow, self.brows, self.turn, self.corners) = (lids, follow, brows, turn, corners)
+        }
+        /// The same on a body for the distance, whose eyes are painted on the skin: they are half closed already, and lower lids make them squint.
+        var painted: Rest { Rest(brows: brows, turn: turn, corners: corners) }
+        /// As it was sculpted.
+        public static let sculpted = Rest()
+        /// Jesus: calm, kind and awake.
+        public static let calm = Rest(lids: 7, follow: 1, brows: 3.5, turn: 10, corners: 5)
+    }
     private struct Part { let joint: Joint, position: Triple, turn: Rotation3, axis: Triple, ahead: Triple, up: Triple, side: Double }
     private let jaw: Part?, lids: [Part], brows: [Part], corners: [Part], eyes: [Part]
     private let seed: Double, size: Double
+    let rest: Rest
+    private let head: (joint: Joint, position: Triple, turn: Rotation3), neck: Double
+    /// How far the skin around the eyes stays behind the head, as the head sees it.
+    private var lag = Rotation3()
     private var clock = 0.0, nextBlink: Double, blinks = 0, open = 0.0, lift = 0.0, spoken = 0.0, yaw = 0.0, pitch = 0.0
 
-    /// Nil when the model has no face joints. `bind` is a rig of the same model that no clip has touched.
-    public init?(_ rig: Rig, bind: Rig, seed: Int = 0) {
-        guard let head = bind["Head"], let lid = bind["face_lid_L"], let brow = bind["face_brow_L"] else { return nil }
+    /// Nil when the model has no face joints. `bind` is a rig of the same model that no clip has touched. `neck` is how much of the skin around the eyes goes with
+    /// the neck (`SkinnedModel.neckAtEyes`).
+    public init?(_ rig: Rig, bind: Rig, seed: Int = 0, rest: Rest = .sculpted, neck: Double = 0) {
+        let eyelids = ["face_lid_L", "face_lid_R"].compactMap { bind[$0] }, above = ["face_brow_L", "face_brow_R"].compactMap { bind[$0] }
+        guard let head = bind["Head"], let moving = rig["Head"], eyelids.count == 2, above.count == 2 else { return nil }
         bind.root.refresh()
-        // The lid turns inside the head, the brow lies on it: from one to the other is ahead.
-        let ahead = (brow.world.position - lid.world.position).across(.up).unit, right = Triple.up.cross(ahead).unit
+        // The lids turn inside the head, the brows lie on it: from the middle of those to the middle of these is ahead. One side alone points five degrees past.
+        let ahead = (above[0].world.position + above[1].world.position - eyelids[0].world.position - eyelids[1].world.position).across(.up).unit, right = Triple.up.cross(ahead).unit
         func part(_ name: String, _ side: Double) -> Part? {
             guard let joint = rig[name], let still = bind[name], let parent = still.parent else { return nil }
             let back = parent.world.turn.inverse
@@ -27,6 +50,9 @@ public final class Face {
         eyes = [part("face_eye_L", 1), part("face_eye_R", -1)].compactMap { $0 }
         size = 1 / max(1e-6, head.world.scale)
         self.seed = Double(seed)
+        self.rest = rest
+        self.head = (moving, head.position, head.turn)
+        self.neck = neck
         nextBlink = 0
         nextBlink = pause(0)
     }
@@ -42,6 +68,8 @@ public final class Face {
         let q = sin((Double(n) + seed * 7.31) * 12.9898 + 4.1414) * 43758.5453, r = q - q.rounded(.down)
         return r > 0.88 ? 0.28 : 2.4 + 3.6 * r
     }
+    /// Degrees from the pose of the file to where a blink ends.
+    static let closed = 33.0
     /// How far the lids are closed, `t` seconds after a blink began: down in 70 ms, up in 150.
     static func lid(_ t: Double) -> Double { t < 0 || t > 0.24 ? 0 : t < 0.07 ? smoothstep(t, 0, 0.07) : 1 - smoothstep(t, 0.09, 0.24) }
 
@@ -59,16 +87,25 @@ public final class Face {
         lift.approach(loud > 0.62 ? 1 : 0, 5, step)
         spoken.approach(loud > 0.04 ? 1 : 0, 3, step)
         let shut = max(Self.lid(clock - nextBlink), clamp(closed)), sway = 0.5 + 0.5 * sin(clock * 1.7 + seed)
+        lag = Rotation3().slerp(to: (head.joint.turn.inverse * head.turn).normalized, neck)
         look(at: gaze, step)
         // About 7° when he speaks up; the beard hides more.
         if let jaw { jaw.joint.turn = (Rotation3(axis: jaw.axis, open * 7.0.radians) * jaw.turn).normalized }
-        for l in lids { l.joint.turn = (Rotation3(axis: l.axis, (shut * 33 + (1 - shut) * (open * 1.5 - 0.5 * pitch)).radians) * l.turn).normalized }
+        // From the rest to closed. The lids go up a little when he looks up, and down with the eyes when he looks down.
+        let lid = rest.lids + open * 1.5 - (pitch < 0 ? rest.follow : 0.5) * pitch
+        for l in lids { l.joint.turn = (Rotation3(axis: l.axis, mix(lid, Self.closed, shut).radians) * l.turn).normalized }
         for e in eyes {
+            // Where the ball would be if the head had not turned on the neck: the skin around it stays behind by a part of that way.
+            let unmoved = head.joint.turn.inverse.turning(head.position + head.turn.turning(e.position) - head.joint.position)
+            e.joint.position = e.position.mixed(with: unmoved, neck)
             let turn = Rotation3(axis: e.up, yaw.radians) * Rotation3(axis: e.axis, -pitch.radians)
-            e.joint.turn = (turn * e.turn).normalized
+            e.joint.turn = (lag * turn * e.turn).normalized
         }
-        for b in brows { b.joint.position = b.position + b.up * ((lift * (0.0011 + 0.0007 * sway) - shut * 0.0006) * size) }
-        for c in corners { c.joint.position = c.position + (c.up * (spoken * 0.0004 - open * 0.0010) - c.ahead * (open * 0.0008)) * size }
+        for b in brows {
+            b.joint.position = b.position + b.up * ((rest.brows * 0.001 + lift * (0.0011 + 0.0007 * sway) - shut * 0.0006) * size)
+            b.joint.turn = (Rotation3(axis: b.ahead, (-b.side * rest.turn).radians) * b.turn).normalized
+        }
+        for c in corners { c.joint.position = c.position + (c.up * (rest.corners * 0.001 + spoken * 0.0004 - open * 0.0010) - c.ahead * (open * 0.0008)) * size }
     }
 
     /// Degrees to his left and up. Eyes go 24° to the side and 14° up or down; the head has to do the rest. Between two words
@@ -78,7 +115,7 @@ public final class Face {
         var left = 0.0, high = 0.0
         if let gaze, eyes.count == 2 {
             let middle = (eyes[0].joint.world.position + eyes[1].joint.world.position) * 0.5
-            let way = head.world.turn.inverse.turning(Triple(gaze) - middle)
+            let way = lag.inverse.turning(head.world.turn.inverse.turning(Triple(gaze) - middle))
             let ahead = way.dot(eye.ahead), side = way.dot(eye.axis), up = way.dot(eye.up)
             // What is behind him he does not follow with his eyes.
             if way.length > 0.05, ahead > 0 {

@@ -89,7 +89,8 @@ public final class HeroBody {
     private let motion: MotionPose?, skip: SkippingPose?, polite: PolitePose?, home: DomesticPose?
     private let saddle: RidingPose?, well: WellPose?, petting: PettingPose?, care: CarePose?, heave: HeavePose?, sleep: SleepPose?, seat: GroundSeatPose?
     /// Only the bodies of the character workshop have joints in their clothes and in their face.
-    private let cloth: ClothChains?, face: Face?
+    private let cloth: ClothChains?
+    let face: Face?
     private let named: (ankles: [Joint], balls: [Joint], wrists: [Joint], knuckles: [Joint], head: Joint, neck: Joint, hips: Joint)
 
     /// Time in the walk clip and how much he walks, for the sound of his steps, his wake and his prints.
@@ -99,13 +100,14 @@ public final class HeroBody {
 
     /// `ground` is the height under a foot; not a number where there is none. Nil for a skeleton without the joints of a person.
     /// With `walks` he goes as people were recorded, in his own `manner`.
-    public convenience init?(_ model: SkinnedModel, bearing: Bearing = .recorded, hasWeight: Bool = false, walks: WalkLibrary? = nil, manner: Manner = .common, ground: @escaping (_ x: Double, _ z: Double) -> Double) {
+    /// `rest` is his face while nothing moves it; without one Jesus has his own and anybody else the one of his file.
+    public convenience init?(_ model: SkinnedModel, bearing: Bearing = .recorded, hasWeight: Bool = false, walks: WalkLibrary? = nil, manner: Manner = .common, rest: Face.Rest? = nil, ground: @escaping (_ x: Double, _ z: Double) -> Double) {
         let rig = model.makeRig()
-        self.init(rig, model.clip, model: model, soles: model.soles(rig), standingOffset: Double(model.standingOffset), bearing: bearing, hasWeight: hasWeight, walks: walks, manner: manner, ground: ground)
+        self.init(rig, model.clip, model: model, soles: model.soles(rig), standingOffset: Double(model.standingOffset), bearing: bearing, hasWeight: hasWeight, walks: walks, manner: manner, rest: rest, ground: ground)
     }
 
     init?(_ rig: Rig, _ clip: WalkClip, model: SkinnedModel? = nil, soles: [SoleVertex], standingOffset: Double,
-          bearing: Bearing = .recorded, hasWeight: Bool = false, walks: WalkLibrary? = nil, manner: Manner = .common, ground: @escaping (Double, Double) -> Double) {
+          bearing: Bearing = .recorded, hasWeight: Bool = false, walks: WalkLibrary? = nil, manner: Manner = .common, rest: Face.Rest? = nil, ground: @escaping (Double, Double) -> Double) {
         func pair(_ name: String) -> [Joint] { ["Left", "Right"].compactMap { rig[$0 + name] } }
         guard let head = rig["Head"], let neck = rig["Neck"], let hips = rig["Hips"] else { return nil }
         named = (pair("Foot"), pair("ToeBase"), pair("Hand"), pair("HandMiddle1"), head, neck, hips)
@@ -151,7 +153,8 @@ public final class HeroBody {
         } else { (gait, resting, stoop) = (nil, nil, nil) }
         let bind = model?.makeRig()
         cloth = bind.flatMap { ClothChains(rig, bind: $0) }
-        face = bind.flatMap { Face(rig, bind: $0) }
+        let own = rest ?? (bearing == .command ? .calm : .sculpted), share = model?.neckAtEyes
+        face = bind.flatMap { Face(rig, bind: $0, rest: share == nil ? own.painted : own, neck: share ?? 0) }
         mark()
     }
 
