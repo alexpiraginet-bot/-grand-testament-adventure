@@ -2897,3 +2897,41 @@ reprovou. O chão voltou ao que era.
 - O cesto que uma busca viu a 1.084 m de altura não se repetiu.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, madrugada — O exame dos consertos, ramo `claude/ios-quedas`
+
+Um segundo olhar sobre a caça às quedas. Ele tentou as dúvidas que tinham sobrado, procurou quem ficou pior com os consertos e repetiu quatro lugares em que os jogadores automáticos do Mac apareciam
+dentro de algo sólido.
+
+**O que um jogador podia encontrar, e foi consertado**
+
+- **De volta ao barco, em `mc-sobre-o-mar`.** Ninguém ficava preso: nadando ao longo do casco, 72 de 72 partidas subiam a bordo, e o passo "margem" terminava. Mas o botão "Subir" só vinha no meio da
+  lateral. Nadando reto para o barco ele apareceu em 38 de 72; na proa e na popa a dica mandava tocar num botão que não estava lá. Agora ele vem onde se encosta no casco, 72 de 72, e o herói segue pela
+  lateral até a borda baixa. As dicas dizem isso.
+- **O retorno pelo menu, em Tiberíades.** De um ponto do lago a 62 m ele levava para baixo da prancha erguida na ponta do cais, e de lá não se saía. A prancha agora deixa sair quem está sob ela, e o retorno
+  só escolhe lugar de onde as pernas seguem.
+- **A espera desse retorno.** O pior caso caiu de 48 para 7 ms no PC. Longe de qualquer margem, o aviso dizia que o ponto estava ocupado; agora diz que não há terra firme por perto.
+- **Dentro do prédio de Gadara.** O mapa sabia que ali havia pedra, mas a busca por lugar livre olhava só 1,2 m em volta e devolvia o próprio ponto. O jogo não leva o jogador até lá: a visita guardada, o
+  menu e os 148 começos de passo ficaram fora da pedra. A busca agora vai até 16 m, porque as pessoas das cenas também a usam.
+
+**O que foi tentado e estava certo**
+
+- **Da água para a terra.** 407 partidas ao lado dos lugares de cada passo, com a missão em curso: 353 em terra, 54 num barco, todas com caminho até o lugar do passo. Missões: `mc-telhado` (com o ponto exato da
+  dúvida), `mc-levi`, `mc-semeador`, `mc-tempestade`, `mc-sepulcros`, `mc-manto` e `mc-sobre-o-mar`. As outras nove não têm água a menos de 60 m dos seus passos.
+- **Contatos recusados com o chão.** 1.800 objetos em rampas de até 42 graus, na emenda, virados, chutados e atirados: nenhum afunda nem salta. Com a regra antiga, 22 falhas nos mesmos lances.
+- **A ordem da árvore de corpos.** No máximo 1,8 ms, sempre entre dois passos. Correndo pela vila houve até 95 corpos.
+- **O jarro.** Entrar e sair da missão duas vezes devolve a mesma encomenda, paga uma vez só.
+- **Passos que acabam cedo.** Nenhum dos 148. Os seis com várias pessoas, retomados com uma por fazer, esperam por ela.
+- **Gravar durante a visita.** A primeira história fica no lugar e no passo; a hora da casa é guardada.
+
+**O que fica como está**
+
+No canto perto do começo da rua, (-9,27; 55,63), ele nunca entra em parede: 0,000 m em 78 corridas contra os quatro cantos apontados. O que se via eram um saco e um cesto soltos entre as pernas dele, até 15 cm
+além do costume e por até 2,1 s, enquanto o jogador empurra contra a banca. Sai sozinho.
+
+**Limites**
+
+- Nada disto rodou em iPhone nem em simulador. Os tempos são do PC.
+- A primeira versão da prova da água acusou 40 falhas que eram dela mesma: contava como erro subir num barco e dava 90 s para nadar 250 m.
+
+Testes novos: `OutOfTheWaterTests`, `AfterTheRepairsTests` e `InsideTheStoneTests`. Horas e tokens: **sem medição**.
