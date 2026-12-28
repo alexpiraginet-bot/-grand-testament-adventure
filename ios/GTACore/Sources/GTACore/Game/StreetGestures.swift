@@ -108,6 +108,7 @@ extension FreeGestures {
                 if list.count >= most { break }
             }
             frame(lesson.facing, aside: 0.62)
+            if lesson.places.count < 3 { game.life.say("A rua aqui é estreita. Num lugar aberto, mais gente se junta.", 3.4) }
             let number = memory.lessons ?? 0
             lesson.keys = Self.lessons[number % Self.lessons.count].filter { words(of: $0) != nil }
             memory.lessons = number + 1
@@ -118,7 +119,8 @@ extension FreeGestures {
             guard let first = list.first else { return }
             let yaw = heading(from: hero.pos, to: first.pos)
             loaf.facing = yaw
-            frame(yaw, aside: 0.85)
+            // From the side, where the loaf and both faces are seen.
+            frame(yaw, aside: 1.3)
             var spots = [0.36, -0.36, 1.12, -1.12].map { Vec2(hero.pos.x + sin(yaw + $0) * 1.04, hero.pos.z - cos(yaw + $0) * 1.04) }
                 .filter { !game.world.physics.blocked($0.x, $0.z) && abs(crowd.ground($0) - y) < 0.25 }
             for (i, r) in list.enumerated() where !spots.isEmpty {
@@ -249,9 +251,18 @@ extension FreeGestures {
                 lesson.heads.insert(r.id)
                 (r.heed, r.heedsHim, r.reverence) = (2.7, true, 0.12)
             }
+            // Where no place is left in the circle, whoever comes by stops for some words and goes on.
+            if lesson.places.isEmpty, crowd.near.prefix(40).filter({ $0.heed > 0 && $0.heedsHim }).count < crowd.activity.witnesses,
+               let r = crowd.near.prefix(40).first(where: { !lesson.asked.contains($0.id) && $0.heed == 0 && isFree($0) && sees($0, Self.hearing) && isBeforeHim($0) }) {
+                lesson.asked.insert(r.id)
+                (r.heed, r.heedsHim, r.reverence) = (5 + 4 * r.phase.truncatingRemainder(dividingBy: 1), true, 0.2)
+                memory.keep(r.id, day: day, isBlessed: true, .lesson)
+            }
         }
         for g in circle.guests where g.why == .lesson && g.phase == .staying && g.age < dt * 1.5 { memory.keep(g.r.id, day: day, isBlessed: true, .lesson) }
     }
+
+    private func isBeforeHim(_ r: Resident) -> Bool { abs(turnBetween(game.hero.heading, heading(from: game.hero.pos, to: r.pos))) < 1.75 }
 
     private func endLesson() {
         lesson.isOpen = false
@@ -392,11 +403,11 @@ extension FreeGestures {
 
     // MARK: For the picture
 
-    /// From behind him and a little aside, so that those before him are seen too. A camera that sees them already stays where it is.
+    /// `aside` of the line behind him, so that those before him are seen too. A camera that sees them already stays where it is.
     private func frame(_ facing: Double?, aside: Double) {
         guard let facing else { return }
         let off = turnBetween(facing, game.yaw)
-        view = abs(off) < aside + 0.3 ? nil : facing + (off < 0 ? -aside : aside)
+        view = abs(abs(off) - aside) < 0.33 ? nil : facing + (off < 0 ? -aside : aside)
     }
 
     /// The one to whom he turns his eyes now.

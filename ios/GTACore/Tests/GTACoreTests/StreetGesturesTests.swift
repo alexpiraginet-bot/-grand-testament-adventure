@@ -114,7 +114,7 @@ final class StreetGesturesTests: XCTestCase {
             g.update(1.0 / 30, input, now: 1)
             let yaw = g.yaw
             p.run(5)
-            if touches { XCTAssertEqual(g.yaw, yaw, accuracy: 1e-9) } else { XCTAssertLessThan(abs(turnBetween(g.hero.heading, g.yaw)), 0.95, "\(from)") }
+            if touches { XCTAssertEqual(g.yaw, yaw, accuracy: 1e-9) } else { XCTAssertLessThan(abs(abs(turnBetween(g.hero.heading, g.yaw)) - 0.62), 0.36, "\(from)") }
             XCTAssertEqual(w.faults, [])
         }
     }
@@ -131,6 +131,27 @@ final class StreetGesturesTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(w.most, least, "\(activity) \(w.state)")
             XCTAssertEqual(w.faults, [], "\(activity)")
         }
+    }
+
+    /// Where the market leaves no room nobody blocks it: those who come by stop for some words and go on.
+    func testInANarrowStreetPassersByOnlyStop() throws {
+        let (p, w) = try player(at: Vec2(8, 128)), g = p.g
+        var stopped: Set<Int> = [], most = 0
+        w.each = {
+            let now = w.crowd.near.filter { $0.heed > 0 && $0.heedsHim && $0.speed < 0.05 }
+            stopped.formUnion(now.map(\.id))
+            most = max(most, now.count)
+        }
+        p.run(0.1, gesture: .teach)
+        XCTAssertLessThan(g.gestures.lesson.places.count, 3)
+        XCTAssertFalse(g.life.notice.isEmpty, "he is told where more of them would come")
+        p.run(40)
+        XCTAssertGreaterThan(stopped.count, 1)
+        XCTAssertLessThanOrEqual(most, w.crowd.activity.witnesses + 3)
+        g.gestures.use(.finish)
+        p.run(16)
+        XCTAssertTrue(w.crowd.near.allSatisfy { $0.heed == 0 }, "they go on")
+        XCTAssertEqual(w.faults, [])
     }
 
     /// Only what is written, with its place in the Gospel. The player goes on, stops or walks away as he likes.
