@@ -268,14 +268,33 @@ extension GameSimulation {
         footing.remember(hero.pos, heading: hero.heading, port: ride?.landed?.site.id) { [unowned self] in self.isFirm($0) }
     }
 
+    /// His legs go on from there, a metre and a half in three of eight directions. The ropes of a pier hold only his body, and no map of places knows them.
+    private func opens(_ p: Vec2) -> Bool {
+        let y = world.floor(p.x, p.z)
+        return (0..<8).filter { k in
+            let a = Double(k) * .pi / 4, v = Vec2(sin(a), -cos(a))
+            var q = p
+            for _ in 0..<6 {
+                let at = q
+                q = world.physics.moveBody(at, dx: v.x * 0.25, dz: v.z * 0.25, feetY: y, grounded: true) { [region, world, ride] in
+                    region?.holds($0, $1, from: at, feet: y, world.ports, ride) == true
+                }
+            }
+            return distance(p, q) > 1.4
+        }.count > 2
+    }
+
     /// Without a step of his own to go back to, as after a swim from a boat: the nearest firm place with room to walk on, but none behind a door.
     private func nearestStop() -> Foothold? {
         let from = hero.pos, home = world.physics.home(at: from)?.id
         for r in Swift.stride(from: 0.9, through: 90, by: 1.2) {
             let n = max(12, Int(r * 2.4))
             for i in 0..<n {
-                let a = hero.heading + 2 * .pi * Double(i) / Double(n), p = Vec2(from.x + sin(a) * r, from.z - cos(a) * r), house = world.physics.home(at: p)?.id
-                guard house == nil || house == home, isFirm(p), (0..<8).filter({ isFirm(Vec2(p.x + cos(Double($0) * .pi / 4) * 0.8, p.z + sin(Double($0) * .pi / 4) * 0.8)) }).count > 3 else { continue }
+                let a = hero.heading + 2 * .pi * Double(i) / Double(n), p = Vec2(from.x + sin(a) * r, from.z - cos(a) * r)
+                // Most of a circle on the lake is water, and that is known at once.
+                guard world.terrain.heightAt(p) > -0.4 || world.deck(p.x, p.z) != nil else { continue }
+                let house = world.physics.home(at: p)?.id
+                guard house == nil || house == home, isFirm(p), (0..<8).filter({ isFirm(Vec2(p.x + cos(Double($0) * .pi / 4) * 0.8, p.z + sin(Double($0) * .pi / 4) * 0.8)) }).count > 3, opens(p) else { continue }
                 return Foothold(pos: p, heading: hero.heading, port: nil)
             }
         }
@@ -287,7 +306,8 @@ extension GameSimulation {
     public func recover() -> Bool {
         guard missions.phase != .intro else { return false }
         guard let stop = footing.retreat(from: hero.pos, clear: { [unowned self] in self.isFirm($0) }, connected: { [physics = world.physics] in physics.clearLine($0, $1) }) ?? nearestStop() else {
-            life.say("O ponto de volta está ocupado. Espere a passagem liberar e tente de novo.")
+            life.say(footing.latest == nil && motion.wet ? "Não há terra firme por perto. Nade até a margem ou até um barco."
+                : "O ponto de volta está ocupado. Espere a passagem liberar e tente de novo.")
             return false
         }
         letGo()

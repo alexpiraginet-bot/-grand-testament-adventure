@@ -44,7 +44,7 @@ public final class OpenRegion {
 
     /// What holds him in the region, besides the solids of the physics: the ropes of the piers are bodies (PierDock.swift), here are their raised plank and what lies below.
     func holds(_ x: Double, _ z: Double, from p: Vec2, feet y: Double, _ ports: [RegionalPort], _ ride: BoatRide?) -> Bool {
-        if let port = ports.first(where: { $0.isNear(x, z) }), port.shelters(x, z, from: p, feet: y) || ride?.landed != port && port.plankHolds(x, z, feet: y) { return true }
+        if let port = ports.first(where: { $0.isNear(x, z) }), port.shelters(x, z, from: p, feet: y) || ride?.landed != port && port.plankHolds(x, z, from: p, feet: y) { return true }
         return yards?.blocked(x, z) == true || grove.field.blocked(x, z, 0.26)
     }
     /// The same for everybody else: ropes of a pier, goods and people of its yard, and trunks along the roads.
