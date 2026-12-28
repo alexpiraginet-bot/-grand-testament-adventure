@@ -3220,13 +3220,15 @@ pernas dobrando em um décimo de segundo. O limite ficou onde estava e o gesto f
 **Provas no PC, no conjunto**
 
 - 802 testes escritos, 794 aprovados, nenhuma falha. Oito só rodam a pedido ou no Mac.
+- **Correção, 01h50:** um desses testes leu um corpo inacabado que estava na pasta da oficina. Com o corpo que o jogo mostra, a volta da saia nos joelhos, andando a 1,1 m/s, dá 1,1302 para um limite
+  de 1,13. Não se vê, mas a conta certa é 793 aprovados e 1 reprovado. O limite fica; o conserto está com a frente da roupa.
 - `previa.sh pontos`: 57 imagens sem ponto sem número nem imagem escura. `previa.sh orcamento`: 26 de 26 lugares cabem.
 - Tipos do app limpos nas três versões e projeto conferido.
 
 **Dois alarmes falsos, para ninguém os procurar de novo**
 
 - Na primeira contagem, dez testes da roupa tinham sido pulados sem aviso, porque a cópia não tinha os modelos privados da oficina. Agora comparo sempre os testes escritos com os que passaram.
-- Com seis frentes no mesmo disco, o Linux deixou de ler alguns arquivos do D: por instantes: seis testes e sete imagens falharam e passaram ao repetir. A prévia agora tenta de novo quando o arquivo existe.
+- Com seis frentes no mesmo disco, o Linux deixou de ler alguns arquivos do D: por instantes: seis testes e dez fotos falharam e passaram ao repetir. A prévia agora tenta de novo quando o arquivo existe.
 
 **O que o Mac viu nas versões anteriores (`8ac2256` e `4746547`, no simulador)**
 
