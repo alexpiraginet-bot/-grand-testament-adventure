@@ -3774,3 +3774,29 @@ PC, que roda os shaders reais no processador. **Nada foi medido num iPhone, e o 
 - O teste de tempo do pano (`testCostOfHisRobe`, meta de 0,6 ms) passou e falhou por centésimos com este PC cheio (0,621 e 0,626 ms). A conta do pano quase não mudou, mas o iPhone precisa ser medido.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 05h20 · iPhone em Swift: luz e gestos na mesma versão, e o que só a junção mostrou (Claude, ramo `claude/ios-missoes`)
+
+**O que entrou sobre a `6b9ddd9`:** bordas de sombra que se abrem com a distância, fachos de sol na poeira, pegadas, poeira dos passos e luz através de toldos, velas e folhas (`d3e27a9`); os seis gestos
+livres: orar, abençoar, sentar-se, ensinar, repartir o pão e chamar (`510138f` e a junção seguinte). Cada parte tem a sua entrada acima. Nenhuma pede arquivo privado novo no Mac.
+
+**O que reprovou só depois de juntar.** Cada ramo passava sozinho. A suíte inteira na junção achou seis coisas, e nenhum limite de teste foi afrouxado:
+
+- **Uma queda minha.** Na véspera troquei o relógio da procura de caminho por um que ninguém acerta. Ele não aceita "sem limite de tempo" e encerrava o jogo. O jogo em si nunca pede isso, só os testes; ainda
+  assim era uma armadilha. Agora é um número comum. Eu tinha rodado só parte das classes naquela hora.
+- **Sentado, uma emenda da malha aparecia ao lado do joelho** (14 cm²). Não era pele nem pano fora do lugar: um triângulo que cresceu da canela para dentro da túnica e que se estica quando ele se senta. No
+  chão, tudo o que tem uma ponta na perna deixou de ser desenhado. Provado com sete tecidos diferentes nos seis casos do teste: zero em todos.
+- **A túnica nova escondia as mãos dele no colo.** Ela é mais mole que a do dia em que o gesto foi feito. Enquanto ele se senta, volta à firmeza de antes.
+- **Quem passa na rua só deixava pegada ao parar.** De perto as pessoas andam por gravação, e a pegada ainda lia o relógio do passo antigo. Agora os passos medem de 40 a 65 cm.
+- **A freada não levantava poeira**, porque ele agora para em três quartos de segundo. A regra passou a olhar a que velocidade o jogador quer ir, e não um tranco de quem está no caminho.
+- **Quem caminha com ele sumia da imagem em 38% do caminho** (limite 30%). A mudança que a frente dos gestos trouxe não alterou o número. Eram três coisas, vistas quadro a quadro: ele perguntava só pelas paredes ao
+  escolher por onde andar, e não por quem está parado; quando o lugar ao lado sumia por um instante, dava meia-volta para entrar atrás e depois outra; e só conhecia uma distância ao lado de Jesus. Agora conta as
+  pessoas, entra nos passos dele sem voltar, e abre 60 cm para passar por alguém e retorna. No mesmo teste ficou à vista em 74% dos quadros (99 de 134 amostras). Quando Jesus dá meia-volta entre pessoas, ele ainda
+  perde cerca de um segundo e meio.
+
+**Tentativas desfeitas:** acertar a perna sentada só pelo pano. Com firmeza 0,7 dava zero, e com 0,6 ou 0,8 não: era sorte. E fazer a saia cair pelos pés em vez dos joelhos, que não mudou número nenhum.
+
+**As pegadas foram refeitas.** A borda levantada era igual em toda a volta, como um cortador de biscoito. Agora ela vai e vem, a areia escorre para dentro, e calcanhar e planta afundam mais que o arco.
+
+**A roupa costurada não entrou.** Dois examinadores a compararam com o filme do Alex e com a túnica de hoje. No andar ela é melhor. Sentado, deitado, no jumento e no salto da corrida a perna atravessa o pano, onde a de
+hoje cobre. A causa do sentado e do deitado foi achada, e o conserto está em andamento no ramo `claude/ios-tecido`.

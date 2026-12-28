@@ -29,6 +29,8 @@ final class StreetCircle {
         fileprivate var search: FootpathSearch?, points: [Vec2] = [], stuck = 0.0, tries = 0, crumb = 0, look = 0.0, rest: Vec2?, isLost = false, isShut = false, isOver = false
         /// On his right 1, on his left -1, behind him 0.
         fileprivate(set) var side = 0.0
+        /// The side on which he last went around somebody.
+        fileprivate var turn = 1.0
         /// Whoever was called comes up to him first, before he ever waits.
         fileprivate var hasCome = false
         /// What his hands do while he stands there, and the bread that he has got: 1 is the whole piece.
@@ -332,21 +334,31 @@ final class StreetCircle {
 
     /// Where he goes next. Two walk beside him, where the player sees them, as long as the street has room there; the others go in his steps.
     private func aim(_ g: Guest, _ row: Int) {
-        let r = g.r, way = Vec2(sin(hero.heading), -cos(hero.heading))
+        // A way through somebody who stands there is none.
+        let r = g.r, way = Vec2(sin(hero.heading), -cos(hero.heading)), street = among(r.pos)
         for side in row > 1 || distance(r.pos, hero.pos) > 5 ? [] : g.side == 0 ? [1.0, -1] : [g.side, -g.side] where !guests.contains(where: { $0 !== g && $0.phase == .following && $0.side == side }) {
-            // A little ahead of that place, for he goes on meanwhile.
-            let q = Vec2(hero.pos.x - way.z * Self.apart * side, hero.pos.z + way.x * Self.apart * side), ahead = hero.pace * 0.45 - 0.1, to = Vec2(q.x + way.x * ahead, q.z + way.z * ahead)
-            guard mesh.canWalk(hero.pos, q), mesh.canWalk(q, to), mesh.canWalk(r.pos, to) else { continue }
-            (g.side, g.points, g.crumb) = (side, [to], max(g.crumb, trail.last - 2))
-            return
+            // Past somebody who stands there he goes a little farther out, and comes back to his side afterwards.
+            for wide in [Self.apart, Self.apart + 0.6] {
+                // A little ahead of that place, for he goes on meanwhile.
+                let q = Vec2(hero.pos.x - way.z * wide * side, hero.pos.z + way.x * wide * side), ahead = hero.pace * 0.45 - 0.1, to = Vec2(q.x + way.x * ahead, q.z + way.z * ahead)
+                guard mesh.canWalk(hero.pos, q), mesh.canWalk(q, to), street.canWalk(r.pos, to) else { continue }
+                (g.side, g.points, g.crumb) = (side, [to], max(g.crumb, trail.last - 2))
+                return
+            }
         }
         g.side = 0
         let back = 1.75 + 1.15 * Double(row / 2) + 0.35 * Double(row % 2), side = row % 2 == 0 ? 0.6 : -0.6
         g.crumb = max(g.crumb, trail.first)
         while g.crumb < trail.last, distance(r.pos, trail[g.crumb]) < 0.55 || distance(trail[g.crumb], r.pos) > distance(trail[g.crumb + 1], r.pos) { g.crumb += 1 }
         guard let spot = trail.behind(back) else { g.points = []; return }
+        // Whoever was beside him never turns round to get behind him: he comes into his steps and lets him go ahead.
+        if (spot.at.x - r.pos.x) * way.x + (spot.at.z - r.pos.z) * way.z < 0.1, distance(r.pos, hero.pos) < 3 {
+            let next = trail[min(g.crumb + 1, trail.last)]
+            g.points = distance(next, r.pos) > 0.3 && street.canWalk(r.pos, next) ? [next] : []
+            return
+        }
         let beside = Vec2(spot.at.x - spot.way.z * side, spot.at.z + spot.way.x * side)
-        if let q = [beside, spot.at].first(where: { mesh.canWalk(r.pos, $0) }) { (g.points, g.crumb) = ([q], max(g.crumb, trail.last - Int(back / HeroTrail.step) - 2)) } else { g.points = [trail[min(g.crumb + 1, trail.last)]] }
+        if let q = [beside, spot.at].first(where: { street.canWalk(r.pos, $0) }) { (g.points, g.crumb) = ([q], max(g.crumb, trail.last - Int(back / HeroTrail.step) - 2)) } else { g.points = [trail[min(g.crumb + 1, trail.last)]] }
     }
 
     /// Where somebody who comes from there stands before him.
@@ -398,7 +410,23 @@ final class StreetCircle {
         for c in others where abs(c.pos.x - r.pos.x) < 1.6 && abs(c.pos.z - r.pos.z) < 1.6 { avoid(c.pos, c.radius + 0.6, 1.5) }
         avoid(hero.pos, g.why == .bread && g.phase == .coming ? 0.85 : 1.05, 2.1)
         let l = hypot(v.x, v.z)
-        go(g, along: l > 1e-6 ? Vec2(v.x / l, v.z / l) : Vec2(sin(r.heading), -cos(r.heading)), min(l, max(wanted, 0.6)), dt)
+        var way = l > 1e-6 ? Vec2(v.x / l, v.z / l) : Vec2(sin(r.heading), -cos(r.heading))
+        // Between a wall and somebody who stands there he looks for the side that is open, and stays with it: straight on he would only wait at a shoulder.
+        func isOpen(_ w: Vec2) -> Bool {
+            let p = Vec2(r.pos.x + w.x * 0.3, r.pos.z + w.z * 0.3)
+            func isNearer(_ q: Vec2, _ range: Double) -> Bool { let d = distance(p, q); return d < range && d < distance(r.pos, q) }
+            return !mesh.blocked(p.x, p.z) && !isNearer(hero.pos, 0.64) && !nearby.contains { isNearer($0.pos, 0.64) }
+                && !others.contains { isNearer($0.pos, $0.radius + 0.31) }
+        }
+        if wanted > 0.1, !isOpen(way) {
+            search: for k in 1...6 {
+                for side in [g.turn, -g.turn] {
+                    let a = Double(k) * 0.35 * side, w = Vec2(way.x * cos(a) - way.z * sin(a), way.x * sin(a) + way.z * cos(a))
+                    if isOpen(w) { (way, g.turn) = (w, side); break search }
+                }
+            }
+        }
+        go(g, along: way, min(l, max(wanted, 0.6)), dt)
     }
 
     /// He turns that way and walks as fast as he is turned to it: nobody slides sideways.
