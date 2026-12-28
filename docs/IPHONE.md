@@ -130,12 +130,15 @@ Na versão `0deb91e`, em 27/12/2026, com o Xcode 27.3 e o simulador do iPhone 17
 
 As missões são jogadas do começo ao fim por testes automáticos. **Ninguém as jogou inteiras com o dedo.**
 
+**Atualização de 28/12, versão `6b9ddd9`, no simulador:** corrigidos a queda ao reabrir o jogo salvo perto do primeiro cais, o
+escurecimento entre a nuvem do filme e a do jogo e os 48 lugares em que a câmera perdia Jesus. O jogo foi fechado e reaberto
+com o progresso salvo sem nenhuma queda, e em 30 minutos de jogo ao acaso a memória ficou estável em cerca de 780 MB (medida
+de simulador, na versão `c502a94`).
+
 ## O que ainda falta
 
-- Corrigir uma queda: na versão `0deb91e`, quem salva perto do primeiro cais e fecha o jogo não consegue abri-lo de novo.
 - Rodar num iPhone físico. Sem isso não há número de quadros por segundo, calor, memória nem bateria.
 - Passar pelo TestFlight, com pessoas jogando.
-- Corrigir um escurecimento curto, de cerca de 0,8 segundo, entre a nuvem do filme e a do jogo.
 - Alguns textos ainda quebram mal na maior letra do iPhone, e objetos em primeiro plano podem cobrir parte da tela.
 - Mergulho livre, diário, modo foto e controle, que existem na versão do navegador, ainda não estão no app.
 
