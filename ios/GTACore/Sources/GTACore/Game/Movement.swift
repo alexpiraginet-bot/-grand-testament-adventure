@@ -239,7 +239,7 @@ extension GameSimulation {
         afloat = mix(ride?.isActive == true ? ride!.zoom : 0, afloat, exp(-5.7 * dt))
     }
 
-    private func moor(_ quay: Quay, _ wave: BoatPose.Wave) {
+    func moor(_ quay: Quay, _ wave: BoatPose.Wave) {
         fleet = Fleet.plans.enumerated().map { i, plan in
             i == Fleet.skiff && ride != nil ? ride!.pose : ride?.others.moved(i) ?? .moored(plan, i, time: time, wave)
         }

@@ -83,6 +83,8 @@ struct Diagnostics {
     static let withoutHero = arguments.contains("-diagnostico-sem-heroi")
     /// Starts at once and saves nothing, so a test never touches the player's journey.
     static let isActive = withoutHero
+    /// `-diagnostico-espera` stays on the first page, with the world behind it as it is for a saved game.
+    static let waits = withoutHero && arguments.contains("-diagnostico-espera")
     /// Walks the mission route by itself, only together with the argument above.
     static let walksRoute = withoutHero && arguments.contains("-diagnostico-rota")
     /// `-diagnostico-visita` opens the free exploration of the region instead of the mission.
@@ -356,7 +358,7 @@ final class GameModel: Thumbs {
             sound = speaker
             opening = Date().timeIntervalSince(start)
             stage = .start
-            if Diagnostics.entersTemple { enterTemple() } else if Diagnostics.isActive { if Diagnostics.visits || Diagnostics.episode != nil { visit(resume: false) } else { begin() } }
+            if Diagnostics.entersTemple { enterTemple() } else if Diagnostics.isActive && !Diagnostics.waits { if Diagnostics.visits || Diagnostics.episode != nil { visit(resume: false) } else { begin() } }
             if let e = Diagnostics.episode { loaded.game.rehearse(e.id, step: e.step, moves: Diagnostics.place == nil) }
             if let wish = Diagnostics.healing, let place = loaded.game.rehearseHealing(wish.ailment) {
                 // On the side of the street, as near to that distance as the ground allows.
@@ -501,6 +503,8 @@ final class GameModel: Thumbs {
         // Nor behind the film, until its last clouds.
         if let prologue, !prologue.isLeaving, !prologue.isNearEnd { return nil }
         guard !menuOpen, away == nil, let game, let objects = game.objects, let people = game.people else { return nil }
+        // Behind the first page the village lives too, also that of a saved game, but its mission waits.
+        game.isWaiting = stage != .playing
         if stage == .playing || game.missions.phase == .intro {
             if Diagnostics.walksRoute { followRoute(game) }
             if used < Diagnostics.uses.count, release == nil, game.time > 1 + Double(used) * 0.8 { pressWanted(game) }
@@ -520,7 +524,7 @@ final class GameModel: Thumbs {
             let ending = game.ending(temple: templePassage)
             if ending != written { written = ending; if ending != nil { keepLived(game) } }
             if !isArriving, prologue == nil { refresh(game, dt) }
-        }
+        } else { game.update(dt, GameInput(), now: Self.now) }
         let village = game.world.homes, here = game.hero.pos
         var doors = village.compactMap { h -> Obstacle? in
             distance(Vec2(h.plan.x, h.plan.z), here) < 70 ? game.world.physics.doors[h.id]?.leaf : nil

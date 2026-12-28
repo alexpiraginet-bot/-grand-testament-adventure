@@ -109,7 +109,7 @@ import SwiftUI
         view.drawableSize = CGSize(width: (shot.largura ?? 402) * supersample, height: (shot.altura ?? 874) * supersample)
         soft_bias(Float(supersample).logarithm)
         let renderer: AnyObject = try model.temple != nil ? model.temple!.renderer(in: view) : model.renderer(in: view)
-        if model.stage == .start { model.begin() }
+        if model.stage == .start, !Diagnostics.waits { model.begin() }
         // "zero" begins again, as the second button of the first page does.
         if shot.zero == true { model.startOver() }
         // There is no film on this PC.
