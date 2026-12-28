@@ -128,7 +128,7 @@ struct Village {
         let looks = chunks.map { c -> Int in
             let measured = c.area == nil && c.instanceCount > 0
             let piece = Piece(low: Float4(c.low.x, c.low.y, c.low.z, c.sways ? c.wind : 0), size: Float4(c.size.x, c.size.y, c.size.z, c.brightness),
-                         range: Float4(c.near, c.far, c.instanceBrightness, measured ? 0 : 1), kind: [UInt32(c.material), c.hangs ? 1 : 0, UInt32(c.vertexStart), UInt32(c.glow)])
+                         range: Float4(c.near, c.far, c.instanceBrightness, measured ? 0 : 1), kind: [UInt32(c.material), (c.hangs ? 1 : 0) | (c.isThin ? 2 : 0), UInt32(c.vertexStart), UInt32(c.glow)])
             let shape = Shape(piece: piece, first: c.indexStart, count: c.indexCount)
             if let look = known[shape] { return look }
             known[shape] = own.count

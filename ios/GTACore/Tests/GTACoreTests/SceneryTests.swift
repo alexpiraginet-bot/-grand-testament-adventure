@@ -57,6 +57,22 @@ final class SceneryTests: XCTestCase {
         }
     }
 
+    /// The sun shows through awnings, sails and what hangs on a line, and not through what lies on something or is full.
+    func testOnlyClothWithAirOnBothSidesIsThin() throws {
+        let s = try scenery(), thin = Set(s.chunks.filter(\.isThin).map(\.name)), all = Set(s.chunks.map(\.name))
+        for name in ["Toldo de pesca", "Mercado / canopy", "Mercado / cloth", "Panos tingidos 1", "Pano de sombra", "Panos no varal", "Barco / 0 vela", "Barco / longe 0 vela", "Feira / toldo", "Feira / toldo 3 longe", "Feira / tenda"] {
+            XCTAssertTrue(thin.contains(name), name)
+        }
+        for word in ["rede", "saco", "sack", "table", "casco", "cama", "bed", "basket", "cesto", "varal", "longe"] {
+            for name in all where name.lowercased().contains(word) && thin.contains(name) {
+                XCTAssertTrue(["toldo", "tenda", "vela", "Panos no varal"].contains { name.contains($0) }, name)
+            }
+        }
+        // A leaf has a rule of its own.
+        for c in s.chunks where c.isThin { XCTAssertFalse(s.materials[c.material].leaf, c.name) }
+        XCTAssertLessThan(thin.count, all.count / 4)
+    }
+
     /// The plain shape of a craft gives the shadow of the full one: it stands in the same room and costs far less.
     func testTheShadowOfACraftHasItsShape() throws {
         let s = try scenery(), outlines = s.outlines

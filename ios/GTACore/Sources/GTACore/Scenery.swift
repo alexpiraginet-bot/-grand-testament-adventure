@@ -164,6 +164,8 @@ public struct SceneryChunk: Sendable {
     public private(set) var castsShadow, sways, isDoor: Bool
     /// A cloth tied by its upper edge at the height 0 of its shape. The wind turns it round that edge.
     public private(set) var hangs = false
+    /// Linen or thin wool with air on both sides. The sun shows through it.
+    public private(set) var isThin = false
     /// A shape of the ground cover, placed by the app.
     public private(set) var isCover: Bool
     /// Some of its instances belong to loose objects: their last two bytes hold the index of the object plus one.
@@ -199,6 +201,7 @@ public struct SceneryChunk: Sendable {
         area = f(23) <= f(25) ? (f(23), f(24), f(25), f(26)) : nil
         name = names.indices.contains(u(27)) ? names[u(27)] : ""
         hangs = name.hasPrefix("Panos tingidos")
+        isThin = hangs || ["Pano de sombra", "Panos no varal", "Toldo de pesca", "Mercado / canopy", "Mercado / cloth", "Feira / toldo", "Feira / tenda"].contains(where: name.hasPrefix) || name.hasSuffix(" vela")
         glow = (["Pavios ao entardecer", "Reflexo nas fachadas", "Lamparinas a óleo"].firstIndex(where: name.hasPrefix) ?? -1) + 1
     }
 

@@ -37,7 +37,7 @@ struct Frame {
     float4 grace;        // the soft light over an act of care, and its strength
     float4 blaze;        // the nearest fire of wood of a scene, and its strength
     float4 edge;         // looks for what casts a shadow and samples of its edge, or 0 for one width everywhere; how much it widens per metre, the widest in metres
-    float4 dust;         // looks for the sun on the way to each place, or 0 where the air shows none of it; how much thicker the air of a room is; the height of the ground under him in w
+    float4 dust;         // looks for the sun on the way to each place, or 0 where the air shows none of it; how much thicker the air of a room is; 1 where light goes through cloth, leaves and hands; the height of the ground under him in w
 };
 
 /// At ten kilometres from the village a float has steps of one millimetre. Both matrices start at `origin`, near the eye.
@@ -161,6 +161,20 @@ static float sunlight(float3 world, float3 normal, float2 pixel, constant Frame 
     float2 p = world.xz - float2(0.894, 0.447) * f.air.y * 5.5;
     float shade = smoothstep(0.42, 0.62, noise(p * 0.0115) * 0.66 + noise(p * 0.031 + 7.3) * 0.34);
     return light * (1 - 0.78 * broken * shade);
+}
+
+/// Thin flesh with the sun behind it: his fingers, the edge of his hand. The map of the shadows says through how much of it the light has come.
+static float3 fleshGlow(float3 world, float3 n, float3 v, constant Frame &f, depth2d_array<float> map) {
+    float4 p = sunSide(world, 0, f);
+    float back = smoothstep(0.1f, -0.25f, dot(n, f.sun.xyz));
+    if (f.dust.z <= 0 || back <= 0 || max(abs(p.x), abs(p.y)) > 0.97f) return float3(0);
+    float2 at = float2(p.x * 0.5f + 0.5f, 0.5f - p.y * 0.5f) * f.sun.w - 0.5f, cell = floor(at), k = at - cell;
+    float4 way;
+    for (int i = 0; i < 4; i++) way[i] = p.z - map.sample(casterSampler, (cell + 0.5f + float2(float(i & 1), float(i >> 1))) / f.sun.w, 0, level(0));
+    // 299 m from one end of the map to the other. Half of the light is lost in 6 mm.
+    float4 left = exp(-max(way, 0.0f) * (299 / 0.009f));
+    float on = saturate(dot(-v, f.sun.xyz));
+    return f.sunColor.rgb * float3(0.23f, 0.05f, 0.02f) * (mix(mix(left.x, left.y, k.x), mix(left.z, left.w, k.x), k.y) * back * (0.35f + 0.65f * on * on) * f.dust.z);
 }
 
 /// Highlight of the sun: the part that comes back whatever the colour of the surface, and in y how much of it glances off.
@@ -997,7 +1011,7 @@ struct SceneryPiece {
     float4 low;              // corner of the box, strongest wind
     float4 size;             // size of the box, brightest colour
     float4 range;            // nearest and farthest distance, brightest instance colour
-    uint4 kind;              // material, 1 for a cloth on a rope, first vertex (the simulator leaves the base vertex out of `vertex_id`), hours in which it burns
+    uint4 kind;              // material, 1 for a cloth on a rope and 2 for one that lets light through, first vertex (the simulator leaves the base vertex out of `vertex_id`), hours in which it burns
 };
 
 struct SceneryMaterial {
@@ -1013,7 +1027,7 @@ struct SceneryVaryings {
     float3 normal;
     float2 uv;
     float3 color;
-    uint material [[flat]];
+    uint material [[flat]];  // the highest bit says that light goes through it
 };
 
 static float3 octahedral(float2 e) {
@@ -1046,7 +1060,7 @@ static float3 sceneryPlace(SceneryVertex v, SceneryInstance i, SceneryPiece piec
         // A strong wind also holds them bent to its side.
         p += float3(gust + 0.8 * max(f.air.x - 1, 0.0f), wave * 0.13, gust * 0.5 + wave * 0.25 + 0.4 * max(f.air.x - 1, 0.0f)) * place.w * piece.low.w * f.air.x;
     }
-    if (piece.kind.y == 1) {
+    if (piece.kind.y & 1) {
         // A cloth on its rope: the push of the air on its face against its weight, about 250 g a square metre. The lower half is freer.
         float3 along = turned(float3(1, 0, 0), q), face = turned(float3(0, 0, 1), q), from = p - at;
         float side = dot(from, along), drop = from.y - along.y * side, hang = max(-drop, 0.0f), thick = dot(from, face), into = dot(float2(0.894, 0.447), face.xz);
@@ -1071,7 +1085,7 @@ vertex SceneryVaryings sceneryVertex(uint id [[vertex_id]], uint instance [[inst
     out.position = exists ? seen(out.world, f) : float4(0, 0, -1, 1);
     out.uv = float2(v[id + piece.kind.z].uv);
     out.color = decoded(v[id + piece.kind.z].color) * piece.size.w * decoded(instances[instance].color) * piece.range.z;
-    out.material = piece.kind.x;
+    out.material = piece.kind.x | (piece.kind.y & 2) << 30;
     if (piece.kind.w > 0) {
         float burning = piece.kind.w == 1 ? f.glow.x : piece.kind.w == 2 ? f.glow.y : f.glow.z;
         out.color *= burning;
@@ -1086,13 +1100,22 @@ static float4 surfaceSample(texture2d<float> map, float2 uv, uint flags) {
     return flags & 4 ? map.sample(repeatSampler, uv) : map.sample(smoothClampSampler, uv);
 }
 
+/// What a thin cloth or a leaf lets through when the sun is on its other side: its own colour, deeper, for the light has gone all the way through the dye.
+/// Part of it goes straight on, so towards the sun it glows most. `behind` is how squarely the sun meets it.
+static float3 sunThrough(float3 albedo, float behind, float3 v, constant Frame &f) {
+    float on = saturate(dot(-v, f.sun.xyz));
+    float3 dye = mix(albedo, albedo * albedo / max(luminance(albedo), 0.03f), 0.6f);
+    return dye * f.sunColor.rgb / M_PI_F * (behind * (0.4f + 0.5f * on * on * on)) * f.dust.z;
+}
+
 fragment float4 sceneryFragment(SceneryVaryings in [[stage_in]], bool front [[front_facing]], constant Frame &f [[buffer(1)]],
                                 const device SceneryMaterial *materials [[buffer(5)]], texture2d<float> colorMap [[texture(0)]],
                                 texture2d<float> normalMap [[texture(1)]], depth2d_array<float> shadowMap [[texture(2)]],
                                 texture2d<float> roughnessMap [[texture(3)]], texture2d<float> around [[texture(4), function_constant(reflecting)]]) {
     if (mirrored && in.world.y < f.sky.w - 0.01) discard_fragment();
-    SceneryMaterial m = materials[in.material];
+    SceneryMaterial m = materials[in.material & 0xffff];
     uint flags = m.flags.x;
+    bool thin = in.material >> 31 != 0 && f.dust.z > 0;
     float4 texel = surfaceSample(colorMap, in.uv, flags);
     float alpha = texel.a * m.color.a;
     if (cutout) {
@@ -1117,13 +1140,17 @@ fragment float4 sceneryFragment(SceneryVaryings in [[stage_in]], bool front [[fr
     float roughness = clamp(surfaceSample(roughnessMap, in.uv, flags).g * m.surface.x, 0.05, 1.0);
     float facing = dot(n, f.sun.xyz);
     // A leaf with the sun behind it asks for its light from that side.
-    float sunny = evened(facing > 0 || flags & 2 ? sunlight(in.world, facing > 0 ? n : -n, in.position.xy, f, shadowMap) : 0, in.position.xy, f), light = facing > 0 ? sunny : 0;
+    float sunny = evened(facing > 0 || flags & 2 || thin ? sunlight(in.world, facing > 0 ? n : -n, in.position.xy, f, shadowMap) : 0, in.position.xy, f), light = facing > 0 ? sunny : 0;
     if (reflecting) return float4(withFog(shadeCourt(albedo, m.surface.y, roughness, bent, v, light, f, around) + m.emissive.rgb, in.world, f), alpha);
     float3 color = shadeIn(in.world, albedo * (1 - m.surface.y), roughness, bent, v, light, f) + m.emissive.rgb + hearth(albedo, bent, in.world, f);
     if (flags & 2) {
         // Daylight through the leaves.
         color += albedo * (max(-n.y, 0.0) * 0.17 + 0.045);
         if (facing <= 0) color += albedo * f.sunColor.rgb * 0.07 * -facing * sunny;
+        // Against the sun a leaf is a lamp: what comes through it is yellower than what it throws back.
+        if (facing <= 0) color += sunThrough(albedo * float3(1.25f, 1.2f, 0.5f), 0.3f - 0.7f * facing, v, f) * (0.7f * sunny);
+    } else if (thin && facing <= 0) {
+        color += sunThrough(albedo, -facing, v, f) * sunny;
     }
     return float4(withFog(color, in.world, f), alpha);
 }
@@ -1183,7 +1210,7 @@ vertex SceneryVaryings softVertex(uint id [[vertex_id]], uint instance [[instanc
     out.position = seen(out.world, f);
     out.uv = float2(v[id].skin.uv);
     out.color = decoded(v[id].skin.color) * piece.size.w * decoded(instances[instance].color) * piece.range.z;
-    out.material = piece.kind.x;
+    out.material = piece.kind.x | (piece.kind.y & 2) << 30;
     return out;
 }
 
@@ -1684,6 +1711,9 @@ fragment float4 heroFragment(Varyings in [[stage_in]], bool front [[front_facing
     // Wool and linen let some of the sun through: under a robe it is dim, never black. Whether he stands in the sun is asked beside him.
     float light = evened(sunlight(in.world + f.sun.xyz * (0.8 * inside), n, in.position.xy, f, shadowMap), in.position.xy, f);
     float3 through = albedo / M_PI_F * f.sunColor.rgb * (0.32 * light * inside);
+    // Skin is redder than the linen, less red than the mantle, and lighter than the hair.
+    float red = albedo.r / max(albedo.r + albedo.g + albedo.b, 0.001f), skin = smoothstep(0.48f, 0.52f, red) * (1 - smoothstep(0.64f, 0.70f, red)) * smoothstep(0.05f, 0.10f, luminance(albedo)) * (1 - inside);
+    if (skin > 0.01f && !mirrored) through += fleshGlow(in.world, n, v, f, shadowMap) * skin;
     return float4(withFog(shade(albedo, roughness, bent, v, light * (1 - inside), f, open) + through + bounced(albedo, bent, f) * open + hearth(albedo, bent, in.world, f), in.world, f), left);
 }
 

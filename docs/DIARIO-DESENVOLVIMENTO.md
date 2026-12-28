@@ -2480,3 +2480,52 @@ Custo: nenhum passe e nenhuma textura. A nuvem calcula três ruídos por ponto c
 - O pátio do Templo tem outro desenho de cena e ficou sem poeira de passos.
 
 Horas e tokens: **sem medição**.
+
+## 28/12/2026, 04h05 · iPhone em Swift: a luz atravessa pano, folha e dedo (Claude, ramo `claude/ios-luz`)
+
+Quinta técnica da lista neste ramo, o espalhamento da luz. Com o sol por trás, o toldo acende na cor dele, e a sombra das folhas aparece no pano. O mesmo vale para a vela do barco, o pano no varal, a ponta da toalha da banca, a oliveira, a palmeira e o junco. Os dedos dele ganham uma beira quente.
+
+**O que já existia:** a luz fraca dentro da túnica dele, um brilho pequeno nas folhas da vila e a luz atravessando o capim e as plantas da campina. Toldo e vela não tinham nada: por baixo eram pano escuro.
+
+**Como ficou** (`sunThrough` e `fleshGlow` em `Shaders.metal`, `isThin` em `Scenery.swift`, `lightThrough` em `QualitySettings`):
+
+- `isThin` diz quais peças são pano fino com ar dos dois lados. O material não serve para isso, porque o mesmo pano cobre a cama e enche o saco. Rede, saco, cama e mesa ficaram de fora.
+- O pano pergunta ao mapa de sombras pelo lado do sol. Por isso a sombra de uma folha ou de um poste cai certo no toldo visto por baixo.
+- A cor que atravessa é mais funda que a do pano iluminado de frente, e cresce quando se olha contra o sol. Na folha ela puxa para o amarelo.
+- Na mão, o mapa de sombras diz quanto de carne a luz atravessou. Em 6 mm perde metade. Um braço não acende; a ponta do dedo sim.
+
+| Nível | Luz através |
+| --- | --- |
+| essencial | não |
+| alto, ultra e máximo | sim |
+
+Custo: nenhum passe e nenhuma textura. O pano fino visto do lado da sombra passa a ler o mapa de sombras como qualquer lugar ao sol; antes ali não lia. A pele dele no lado da sombra faz quatro leituras. A folha não lê nada a mais. No calor e em Pouca Energia vale o nível de baixo.
+
+**Como verifiquei:**
+
+- Folha com nove pares, mesmo lugar, hora e quadro, fora do Git: `gta-ramos/luz/folhas/luz-atraves.jpg`.
+- O lado da sombra continuou escuro. Na rua às 17h18, os 5% mais escuros foram de 22,9 para 22,6 em 255, e o contraste de 48,1 para 49,3.
+- No essencial, duas imagens iguais às de antes, ponto a ponto.
+- Dezesseis quadros seguidos no nível alto, câmera parada. O tremor foi de 0,502 para 0,507 em 255 na praia com as velas, de 0,343 para 0,356 embaixo da oliveira e de 0,232 para 0,229 sob o toldo.
+- Dois testes novos e o do calor ampliado. Quebrei as três regras de propósito e os três falharam. Com as regras de volta, a bateria inteira: 685 passaram, nenhum falhou.
+- A conferência de tipos do app só mostra os dois avisos antigos.
+- `previa.sh orcamento`: os catorze lugares cabem, sem mexer em limite. Vale para as pegadas, a poeira e a luz através juntas.
+- O caminho do simulador rodou numa cópia da prévia fora do repositório, já apagada: rua com poeira, toldo, quarto e praia com pegadas. Tudo aparece. A diferença média para o caminho normal foi de 0,25 a 0,76 em 255.
+
+**Tentativas rejeitadas:**
+
+- Orelha, pescoço e mão de quem passa: acendiam também a touca, o cabelo e a barba. A sombra dessas pessoas no mapa é mais simples que o corpo, então a espessura medida não vale. Tirei.
+- A primeira cor de pele aceitava o linho da túnica dele, que ficou com riscas laranja. A faixa agora é mais estreita.
+- Dedos inteiros laranja: a luz atravessava 9 mm. Baixei para 6 mm e três quartos da força.
+
+**Limites:**
+
+- Tempo de placa: **sem medição**. Nenhum iPhone e nenhum Xcode viu este código.
+- A orelha dele fica embaixo do cabelo, e a orelha de quem passa não acende. O pedido falava em orelhas: isso não está feito.
+- A roupa de quem passa também não deixa a luz atravessar.
+- O pátio do Templo não usa isso.
+- O pano aceso não joga luz colorida no chão nem em quem está embaixo.
+- Às 9 h quase não muda: o sol está alto e a câmera olha com ele.
+- No quarto fotografado não há pano contra o sol, então ali só mudou a beira da mão.
+
+Horas e tokens: **sem medição**.

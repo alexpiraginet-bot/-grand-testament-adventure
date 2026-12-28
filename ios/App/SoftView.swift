@@ -24,7 +24,7 @@ struct SoftAssets {
             guard let chunk = scene.chunks.first(where: { $0.name == name }) else { throw LoadError("Falta o material de \(name).") }
             return Mesh(vertices: try m.vertices.withUnsafeBytes(buffer), indices: try m.indices.withUnsafeBytes(buffer), count: m.indices.count,
                         piece: .init(low: Float4(m.low.x, m.low.y, m.low.z, 0), size: Float4(m.size.x, m.size.y, m.size.z, m.brightness),
-                                     range: Float4(0, 0, 1, 1), kind: [UInt32(chunk.material), 0, 0, 0]))
+                                     range: Float4(0, 0, 1, 1), kind: [UInt32(chunk.material), chunk.isThin ? 2 : 0, 0, 0]))
         }
         let thrown = try piece("rede"), awning = try piece("toldo"), near = try mesh(thrown.near, like: thrown.like)
         (net, cloth, netNear) = (thrown, awning, near)

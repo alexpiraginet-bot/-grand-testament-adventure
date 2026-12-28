@@ -37,6 +37,8 @@ final class QualityPaceTests: XCTestCase {
             XCTAssertEqual([s.edgeLooks, s.edgeSamples, s.airLooks, s.footprints, s.stepDust, s.motes],
                            [lower.edgeLooks, lower.edgeSamples, lower.airLooks, lower.footprints, lower.stepDust, lower.motes], "\(tier)")
             (s.edgeLooks, s.edgeSamples, s.airLooks, s.footprints, s.stepDust, s.motes) = (own.edgeLooks, own.edgeSamples, own.airLooks, own.footprints, own.stepDust, own.motes)
+            XCTAssertEqual(s.lightThrough, lower.lightThrough, "\(tier)")
+            s.lightThrough = own.lightThrough
             (s.tier, s.renderScale, s.maxPixels, s.framesPerSecond, s.detail) = (own.tier, own.renderScale, own.maxPixels, own.framesPerSecond, own.detail)
             XCTAssertEqual(s, own)
             p.heat = .cool
@@ -81,6 +83,10 @@ final class QualityPaceTests: XCTestCase {
             XCTAssertEqual(most[0], 0)
             XCTAssertEqual(most, Array(Set(most)).sorted())
         }
+    }
+
+    func testTheWeakestLevelHasNoLightThroughThings() {
+        XCTAssertEqual(QualityTier.allCases.map { QualitySettings($0).lightThrough }, [false, true, true, true])
     }
 
     func testLowPowerIsOneLevelLessAtHalfThePace() {
