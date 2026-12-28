@@ -4015,3 +4015,45 @@ Resultado que a sessão do Mac mandou, tudo em simulador:
 **Não refeito nesta versão:** 30 minutos de memória, as 48 fotos de câmera (nenhum defeito na `b6f3773`) e as varreduras. **Fica:** "× 0" cortado na letra gigante, e letras do jogo que crescem pouco nela.
 
 Nada foi assinado nem enviado à Apple.
+
+## 28/12/2026, 09h58 · iPhone em Swift: a luz entra na linha do TestFlight (Claude, ramo `claude/ios-luz-junta`)
+
+Juntei `claude/ios-luz` (`a20563c`) à linha que vai para o TestFlight (`23f8f34`). Entram o borrão da câmera, o ar de perto com o preto inteiro, as sombras finas e a tabela de custos. Continuam fora a luz que atravessa a pele e a poeira grossa: ela segue em 0,0045.
+
+**O que a junção pediu além de somar os dois lados:**
+
+- **A descida do céu não borra.** A câmera chega a 160 metros por segundo. Com o borrão como estava, ele ficava parado até 5,6 s e aí começava de um quadro para o outro, em cima dos telhados. Quem apressa a descida veria até 1,4% da altura esticada. Agora não há borrão enquanto ela desce, e ele volta com o jogo.
+- **Quem caminha com ele fica nítido também se for gente da rua**, não só discípulo.
+- **Um ponto sem número não se espalha** pelo borrão dos vizinhos.
+- Na prévia, "Reduzir movimento" agora pula a descida, como no telefone.
+
+**Como verifiquei:**
+
+- Suíte inteira no Linux: 160 classes, 864 testes passaram, nenhum falhou. Tirei a regra da descida e o teste novo falhou; devolvi e passou.
+- Tipos do app nos três sabores: só os dois avisos antigos. Sombreamento sem erro.
+- `previa.sh pontos`: nenhum ponto sem número nos 43 quadros da abertura e em mais 14 lugares.
+- `previa.sh orcamento`: os 26 lugares cabem. Triângulos, chamadas e memória ficaram iguais aos da `23f8f34`. O borrão custa só leituras no passe dos tons.
+- Abertura em filme, com e sem borrão: iguais ponto a ponto nos 43 quadros espaçados e em 24 seguidos no meio da queda. Em 40 seguidos na chegada, os 32 primeiros são iguais e a diferença cresce aos poucos quando ele corre.
+- Olhei ampliados o rosto dele às 8 h e às 17 h, Simão ao meio-dia, Magdala às 17h12 e a corrida na rua da feira às 9 h e às 17h18: nenhuma mancha laranja na pele, corpo e mãos nítidos na corrida.
+
+**Os 5% mais escuros, de 0 a 255, antes e agora** (no filme de referência são 23 a 27):
+
+| Vista | Antes | Agora |
+|---|---:|---:|
+| Magdala, 17h12 | 24,7 | 20,6 |
+| Chegada da abertura | 26,7 | 25,0 |
+| Corrida na feira, 9 h | 20,3 | 19,2 |
+| Corrida na feira, 17h18 | 10,6 | 9,9 |
+| Rosto, 8 h | 10,0 | 7,4 |
+| Rosto, 17 h | 9,6 | 6,9 |
+| Simão, meio-dia | 11,9 | 11,1 |
+
+O ar de perto ficou mais fino, e Magdala saiu da faixa do filme. **A decidir:** a quantidade de poeira. Não mexi nela aqui.
+
+**Limites:**
+
+- Na corrida, os dedos dele aparecem quase pretos na sombra, ao lado do cotovelo, e às 8 h há um remendo de pano no peito da túnica. Os dois já estavam na `23f8f34`.
+- Tempo de placa, iPhone, Xcode e simulador: **sem medição** nesta junção.
+- A descida apressada foi conferida em teste, não em filme.
+
+Horas e tokens: **sem medição**.
