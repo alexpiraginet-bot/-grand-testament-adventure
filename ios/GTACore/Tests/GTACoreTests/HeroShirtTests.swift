@@ -279,7 +279,7 @@ final class HeroShirtTests: XCTestCase {
                 space.move = { physics.moveBody($0, dx: $1, dz: $2, feetY: $3, grounded: $4, other: { _, _ in false }) }
                 space.vault = { stones.vault(physics, $0, $1, $2, $3, vx: $4, vz: $5, busy: { _, _ in false }) }
                 motion.reset(hero.pos, floor: physics.heightAt(hero.pos.x, hero.pos.z))
-                let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), ground: { physics.heightAt($0, $1) }))
+                let body = try XCTUnwrap(HeroBody(model, bearing: .command, hasWeight: true, walks: Walks.library.get(), manner: .upright, ground: { physics.heightAt($0, $1) }))
                 var s = HeroPoseState(), began: Int?, leg = 0.0, at = ""
                 for f in 0..<240 {
                     var drive = Drive(x: r.stick[0], z: r.stick[1], run: true)

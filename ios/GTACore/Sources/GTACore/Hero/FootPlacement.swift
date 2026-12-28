@@ -317,6 +317,10 @@ final class FootPlacement {
 
     /// Slope below a whole footprint. Ledges without support and short steep gradients at a wall do not count.
     private func feel(_ leg: Leg) -> Rotation3 {
+        if isOverStone {
+            (leg.gx, leg.gz, leg.floor, leg.isRough) = (0, 0, origin.y, false)
+            return Self.tilt(leg)
+        }
         let x = leg.goal.x, z = leg.goal.z, mid = height(x, z, origin.y, 0.41)
         let fore = height(x - rear.x * 0.244, z - rear.z * 0.244, mid, 0.25), heel = height(x + rear.x * 0.089, z + rear.z * 0.089, mid, 0.2)
         let outer = height(x + right.x * 0.083, z + right.z * 0.083, mid, 0.2), inner = height(x - right.x * 0.083, z - right.z * 0.083, mid, 0.2)
@@ -654,6 +658,8 @@ final class FootPlacement {
         leg.isRough = false
     }
 
+    /// He passes over a wall, and the ground is not to draw his hips down as soon as it is near enough.
+    var isOverStone = false
     private func sink(_ dy: Double) {
         rig.visual.position.y += dy
         rig.visual.refresh()
