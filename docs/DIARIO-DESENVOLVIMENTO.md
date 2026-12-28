@@ -3009,3 +3009,57 @@ Dez lugares e 43 imagens da descida, desenhados pela reserva e pela versão junt
 para 570.000. As galinhas e o jumento projetavam sombra com a malha inteira; agora com metade, e a mancha no chão muda no máximo 3,5%.
 
 As provas que nenhuma versão pula estão em `ios/TESTFLIGHT.md`. Horas e tokens: **sem medição**.
+
+## 27/12/2026 · iPhone em Swift: a túnica não voa mais por cima dos joelhos no salto
+
+A túnica nova passava sozinha e reprovou junto com o movimento novo: no salto por cima do muro, 16,6 cm² de perna à vista, com limite de 5.
+
+**Mudou a pose, não o tempo.** Nos mesmos quadros, as juntas estão até 97 cm longe de onde estavam, porque agora ele entra no salto vindo de uma passada. O que já existia antes: o quadril sobe a 4,2 m/s e para em quatro quadros, cerca de sete vezes mais forte do que uma queda. O pano já tinha uma regra para trancos de lado e nenhuma para trancos de altura. O linho seguia subindo, cobria os joelhos e deixava a canela nua.
+
+**A cura, em duas partes:**
+
+- Para baixo, o pano sente no máximo uma queda (12 m/s²). Um salto comum é uma queda, então nada muda nele.
+- Quando o quadril dispara para cima, como só um salto faz (de 1,5 a 3 m/s), e pelo meio segundo seguinte, a perna é sentida em volta da saia nas quatro últimas fileiras, e não só na barra. A panturrilha sobe a 12 m/s e passava entre duas juntas.
+
+**Medido em todos os quadros** (maior área de perna à vista):
+
+| | Antes | Agora | Limite |
+| --- | --- | --- | --- |
+| Salto do teste, corpo médio, nove relógios | 45,4 cm² | 3 cm² | 5 |
+| Salto do teste, corpo grande, nove relógios | 19,5 cm² | 7 cm² num relógio, até 2 nos outros | 5 |
+| 116 saltos nos muros das ruas, corpo grande | 10 com perna à vista, até 27 cm² | nenhum, até 4 cm² | 5 |
+| 116 saltos nos muros das ruas, corpo médio | 10, até 18 cm² | **5, um deles até 117 cm²** | 5 |
+| 138 saltos do corpo médio, da distância pior, em seis relógios | 34 | **32** | 5 |
+
+Nenhum limite foi afrouxado. As duas últimas linhas dizem o que a cura não faz: ela acaba com a perna nua quando ele salta reto, e quase não ajuda quando ele gira no ar. Ali as duas panturrilhas varrem de lado e jogam a barra para cima por alguns quadros.
+
+**Testes novos, vistos reprovando com o pano de antes:**
+
+- `HeroShirtTests` corre contra os muros baixos das ruas e olha 24 saltos em cada corpo. Antes: 25,6 e 26,9 cm².
+- `ClothStopTests` confere a regra da altura: quadril que para de repente deixa ao pano só o que uma queda deixaria.
+
+**Tentativas rejeitadas:**
+
+- Sentir as quatro fileiras em qualquer velocidade. Curava o salto e estragava o embarque: ao subir devagar no barco, a panturrilha levantava a saia por dentro do manto (até 121 cm² no corpo grande). Nenhum teste via. Apareceu na varredura de todos os movimentos.
+- Ligar as fileiras pela velocidade da corrida, a partir de 1,8 m/s. O embarque ficava bom, mas a própria corrida piorava: 23 cm² de perna, com limite de 20. Por isso o sinal agora é o salto.
+- Só duas ou três fileiras: o embarque melhorava, o salto voltava a 12 a 16 cm².
+- O mesmo limite de queda nas pontas do manto: piorou o corpo grande (de 7 para 11 cm²).
+- Um teto para a velocidade com que as pernas jogam a saia para cima. Muito pior: 116 de 116 saltos com perna à vista. A saia precisa subir com o joelho.
+- Levar as pernas pelo caminho da imagem anterior em vez da linha reta entre dois passos da conta. Sozinho não mudou nada (34 de 138). Junto com o sinal do salto deu 25 em vez de 32, pouco para provar alguma coisa.
+
+**O que o último experimento ensinou:** o começo do salto é instável. Dois corpos iguais, com relógios que diferem em 0,05 milésimo, chegam a barras 50 cm distantes doze quadros depois. Um salto que passa num teste não prova nada; é preciso contar muitos. Por isso o limite não foi atrás de um caso só, e o pano de juntas parou aqui. Alex escreveu que a física da roupa ainda é muito ruim, e outra frente já constrói roupas de verdade, simuladas pelo motor Jolt. O que este corpo ensina a ela está anotado para essa frente.
+
+**O que ainda não está bom neste pano, que fica como caminho de volta:**
+
+- Os saltos com giro, como na tabela.
+- No salto, a ponta da sandália esquerda atravessa a saia por uns nove quadros, vista de baixo pela esquerda. Já era assim antes. A conta mede pernas e não vê os pés.
+- No meio do salto, visto de frente, um pedaço de forro cinza da saia atravessa a frente dela, ao lado da ponta do manto. Já era assim antes, e num dos quadros a mancha de agora é maior. Não é pele, e por isso a conta também não vê.
+- Ao subir no barco, a canela da frente aparece: até 18 cm², como antes.
+- Ao parar de uma corrida, a panturrilha de trás ainda aparece por três quadros.
+- O andar visto de lado continua um sino duro. As saias de prova da oficina (barra a 13 cm, dobras desiguais) ficaram fora do jogo.
+
+Custo do pano neste PC, medido sozinho quatro vezes com a máquina ocupada: 0,50 a 0,55 ms por quadro, limite 0,60. Dentro da suíte inteira a mesma prova deu 0,75 e reprovou, com a máquina cheia. Não foi medido em um iPhone.
+
+Suíte inteira sobre `ba5e5f8`: 765 testes passaram; o do custo, como dito, passou depois, sozinho.
+
+Horas e tokens desta etapa: sem medição.
