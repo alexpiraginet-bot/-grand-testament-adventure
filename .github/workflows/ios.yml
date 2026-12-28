@@ -114,7 +114,7 @@ jobs:
     name: App no simulador
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       PROJETO: ios/GrandTestament.xcodeproj
     steps:
@@ -200,8 +200,8 @@ jobs:
           foto porto 14 -diagnostico-sem-heroi -diagnostico-visita -diagnostico-em -4310,3750,2.35 -qualidade 3 -medir
           foto tiberias 14 -diagnostico-sem-heroi -diagnostico-visita -diagnostico-em -2570,11785,0.78 -qualidade 3 -medir
           foto magdala-essencial 14 -diagnostico-sem-heroi -diagnostico-visita -diagnostico-em -5744.5,6014.1,1.2 -qualidade 0 -medir
-          foto mapa-galileia 9 -diagnostico-sem-heroi -diagnostico-visita -diagnostico-em 5219.5,-3252.7,0.4 -diagnostico-menu Mapa -qualidade 3
-          foto jornada 9 -diagnostico-sem-heroi -diagnostico-visita -diagnostico-menu Jornada -qualidade 3
+          foto mapa-galileia 18 -diagnostico-sem-heroi -diagnostico-visita -diagnostico-em 5219.5,-3252.7,0.4 -diagnostico-menu Mapa -qualidade 3
+          foto jornada 18 -diagnostico-sem-heroi -diagnostico-visita -diagnostico-menu Jornada -qualidade 3
           foto templo 28 -diagnostico-sem-heroi -diagnostico-templo -diagnostico-em 0,9,0 -qualidade 3 -medir
           foto rota 22 -diagnostico-sem-heroi -diagnostico-rota -qualidade 3 -medir
           foto semheroi 7
@@ -216,23 +216,35 @@ jobs:
       - name: Foto templo
         if: always()
         run: bash ios/tools/miniatura.sh fotos/templo.png templo
-      - name: Foto cais-magdala
-        if: always()
-        run: bash ios/tools/miniatura.sh fotos/cais-magdala.png cais-magdala
       - name: Foto mapa-galileia
         if: always()
         run: bash ios/tools/miniatura.sh fotos/mapa-galileia.png mapa-galileia
       - name: Toque no simulador
+        if: ${{ !cancelled() && env.SIMULADOR != '' }}
         timeout-minutes: 11
         run: |
-          # Ends by itself before the step is killed, so the log is always read.
+          # Ends by itself before the step is killed, so the log is always read. The touches alone: the audit of the pages took all the time before them.
           perl -e 'alarm 540; exec @ARGV' xcodebuild test-without-building -project "$PROJETO" -scheme GrandTestament -destination "id=$SIMULADOR" \
-            -derivedDataPath build -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
+            -derivedDataPath build -only-testing:GrandTestamentUITests/ToqueTests -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -resultBundlePath toque.xcresult > toque.log 2>&1 || true
           grep -E "Test Case .*(passed|failed|skipped)" toque.log | awk '!s[$0]++' | head -8 | cut -c1-300 | sed 's/^/::notice title=Toque::/'
           grep -q "TEST EXECUTE SUCCEEDED" toque.log || {
             grep -E "error|rror:|failed" toque.log | awk '!s[$0]++' | head -6 | cut -c1-900 | sed 's/^/::error::/'
             tail -12 toque.log | tr '\n' '|' | cut -c1-1800 | sed 's/^/::error title=fim do log::/'
+            exit 1
+          }
+      - name: Auditoria das telas
+        if: ${{ !cancelled() && env.SIMULADOR != '' }}
+        timeout-minutes: 18
+        run: |
+          # Every page of the menu at two sizes of text. Slow on this machine; Alex's Mac runs it too.
+          perl -e 'alarm 960; exec @ARGV' xcodebuild test-without-building -project "$PROJETO" -scheme GrandTestament -destination "id=$SIMULADOR" \
+            -derivedDataPath build -only-testing:GrandTestamentUITests/AuditoriaTests -test-timeouts-enabled YES -default-test-execution-time-allowance 600 \
+            -resultBundlePath auditoria.xcresult > auditoria.log 2>&1 || true
+          grep -E "Test Case .*(passed|failed|skipped)" auditoria.log | awk '!s[$0]++' | head -8 | cut -c1-300 | sed 's/^/::notice title=Auditoria::/'
+          grep -q "TEST EXECUTE SUCCEEDED" auditoria.log || {
+            grep -E "error|rror:|failed" auditoria.log | awk '!s[$0]++' | head -6 | cut -c1-900 | sed 's/^/::error::/'
+            tail -12 auditoria.log | tr '\n' '|' | cut -c1-1800 | sed 's/^/::error title=fim do log::/'
             exit 1
           }
       - uses: actions/upload-artifact@v7
