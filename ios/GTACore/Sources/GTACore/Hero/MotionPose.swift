@@ -20,8 +20,10 @@ public struct HeroMotion {
         public var point: Point3
         /// Height of the hips above the feet, and how far the body is past the hand.
         public var hip, offset: Double
-        public init(phase: Double, weight: Double, side: Double, point: Point3, hip: Double, offset: Double) {
-            self.phase = phase; self.weight = weight; self.side = side; self.point = point; self.hip = hip; self.offset = offset
+        /// Height of the ground on the other side. Nil: as high as where he jumped.
+        public var landing: Double?
+        public init(phase: Double, weight: Double, side: Double, point: Point3, hip: Double, offset: Double, landing: Double? = nil) {
+            self.phase = phase; self.weight = weight; self.side = side; self.point = point; self.hip = hip; self.offset = offset; self.landing = landing
         }
     }
 
@@ -94,6 +96,11 @@ final class MotionPose {
     var wearsMantle = false
     /// People who go as they were recorded do not throw their arms out for a mere step down, as the original does.
     var stepsDown = false
+    /// Before he jumps over a stone: how high his feet stood, and his legs in the last picture and in the one before it.
+    private(set) var footing = 0.0
+    private var stride: [(before: Rotation3, now: Rotation3)] = [], strideTime = 0.0, flown = 0.0
+    /// His legs go from the stride into the vault, and not by way of a leap.
+    private var vaults = false
     private var holds = [Hold(), Hold()]
     private var origin = Triple(), isActive = false
 
@@ -143,6 +150,11 @@ final class MotionPose {
     func apply(_ dt: Double, _ s: HeroMotion) {
         restore()
         let lastAir = air, step = max(0, dt), depth = s.depth
+        if s.vault == nil { rememberStride(step) } else {
+            // Whoever stands somewhere else in one picture did not jump from there.
+            if flown == 0, abs(root.position.y - footing) > 0.25 { footing = root.position.y }
+            flown += step
+        }
         swim = clamp(s.swim)
         air = clamp(s.air)
         climb = clamp(s.climb)
@@ -203,6 +215,8 @@ final class MotionPose {
         let hold = swim > 0 || climb > 0 ? 0 : s.isLoaded ? 1 : rowing ? 1 - smoothstep(air, 0, 0.62) : 0
         if hold > 0 { rememberGrip() }
         if rowing { braceDeck() }
+        vaults = stepsDown && (s.vault?.phase ?? 1) < 0.45 && strideTime > 0
+        if vaults { swingOn() }
         if air > 0 { fall(s, depth, age, power) }
         if let v = s.vault { vault(v) }
         if gather > 0 {
@@ -235,6 +249,21 @@ final class MotionPose {
         }
         if hold > 0 { maintainGrip(hold) }
         root.refresh()
+    }
+
+    private func rememberStride(_ dt: Double) {
+        footing = root.position.y
+        flown = 0
+        guard dt > 0 else { return }
+        let legs = body.sides.flatMap(\.leg)
+        stride = legs.indices.map { (stride.isEmpty ? legs[$0].joint.turn : stride[$0].now, legs[$0].joint.turn) }
+        strideTime = dt
+    }
+
+    /// His legs keep the swing that they had on the ground, for a moment.
+    private func swingOn() {
+        let time = 0.02, on = 1 + time * (1 - exp(-flown / time)) / strideTime
+        for (j, s) in zip(body.sides.flatMap(\.leg), stride) { j.joint.turn = s.before.slerp(to: s.now, on).normalized }
     }
 
     private func leadingLeg() -> Double { body.point(body.right.calf).z < body.point(body.left.calf).z ? 1 : -1 }
@@ -287,7 +316,7 @@ final class MotionPose {
             side.fore.aim(s * (0.14 + 0.22 * tuck + 0.37 * drop), foreY, -0.71 + 0.54 * split + 0.35 * first * brace)
             side.hand.aim(s * (0.04 + 0.23 * drop), -0.53 - 0.61 * split - 0.14 * enter, -0.73 + 0.57 * split)
         }
-        body.blend(air)
+        if vaults { body.blend { j in body.sides.contains { $0.leg.contains { $0 === j } } ? 0 : air } } else { body.blend(air) }
     }
 
     /// The soles go to where foot placement put them before the upper body has finished.
