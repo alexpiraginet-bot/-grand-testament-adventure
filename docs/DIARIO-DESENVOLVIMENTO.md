@@ -2910,7 +2910,7 @@ dentro de algo sólido.
   lateral até a borda baixa. As dicas dizem isso.
 - **O retorno pelo menu, em Tiberíades.** De um ponto do lago a 62 m ele levava para baixo da prancha erguida na ponta do cais, e de lá não se saía. A prancha agora deixa sair quem está sob ela, e o retorno
   só escolhe lugar de onde as pernas seguem.
-- **A espera desse retorno.** O pior caso caiu de 48 para 7 ms no PC. Longe de qualquer margem, o aviso dizia que o ponto estava ocupado; agora diz que não há terra firme por perto.
+- **A espera desse retorno.** O pior caso caiu de 48 para 8 ms no PC. Longe de qualquer margem, o aviso dizia que o ponto estava ocupado; agora diz que não há terra firme por perto.
 - **Dentro do prédio de Gadara.** O mapa sabia que ali havia pedra, mas a busca por lugar livre olhava só 1,2 m em volta e devolvia o próprio ponto. O jogo não leva o jogador até lá: a visita guardada, o
   menu e os 148 começos de passo ficaram fora da pedra. A busca agora vai até 16 m, porque as pessoas das cenas também a usam.
 
@@ -2932,6 +2932,7 @@ além do costume e por até 2,1 s, enquanto o jogador empurra contra a banca. Sa
 **Limites**
 
 - Nada disto rodou em iPhone nem em simulador. Os tempos são do PC.
+- A semente 9069 ainda mostra 6 cm num jarro solto aos pés dele. As outras três do começo da rua (9117, 9301 e 9165) não acusaram nada; a 9265 só acusou um pulo de 2,7 m da câmera, que não foi tratado aqui.
 - A primeira versão da prova da água acusou 40 falhas que eram dela mesma: contava como erro subir num barco e dava 90 s para nadar 250 m.
 
 Testes novos: `OutOfTheWaterTests`, `AfterTheRepairsTests` e `InsideTheStoneTests`. Horas e tokens: **sem medição**.
