@@ -107,10 +107,10 @@ public struct WalkLibrary: Sendable {
             let world = WalkPose { Double(calm.frames[i * Self.channels + $0]) }.world
             for j in sum.indices { sum[j] += world[j] * (world[j].w < 0 ? -1 : 1) }
         }
-        // The recorded upright walk carries its forearms bent before the belly, where the people of the street have cloth, and the heavy one spreads its arms as
-        // an actor does. Theirs hang nearly as in the plain walk.
+        // The recorded upright walk and the old one carry their forearms bent before the belly, where the people of the street have cloth, and the heavy one
+        // spreads its arms as an actor does. Theirs hang nearly as in the plain walk.
         var all = walks
-        for (name, plain) in [("firme", Float(0.75)), ("pressa", 0.4), ("pesado", 0.75), ("ombros", 0.4)] {
+        for (name, plain) in [("firme", Float(0.75)), ("pressa", 0.4), ("pesado", 0.75), ("ombros", 0.4), ("idoso", 0.8)] {
             let own = walks[name]!, loose = walks["passeio"]!, arms = 3 * WalkPose.Part.leftCollar.rawValue..<3 * WalkPose.Part.leftThigh.rawValue
             func mixed(_ a: [Curve], _ b: [Curve]) -> [Curve] { a.indices.map { arms.contains($0) ? a[$0] * (1 - plain) + b[$0] * plain : a[$0] } }
             all[name + "-solto"] = Walk(speed: own.speed, time: own.time, timeBySpeed: own.timeBySpeed, other: own.other,
@@ -153,10 +153,10 @@ public enum Manner: String, CaseIterable, Sendable {
     var steps: [String] {
         switch self {
         case .common: return ["passeio", "firme-solto", "pressa-solto"]
-        case .upright: return ["firme", "pressa"]
+        case .upright: return ["firme-solto", "pressa-solto"]
         case .hurried: return ["firme-solto", "pressa-solto"]
         case .heavy: return ["pesado-solto", "pressa-solto"]
-        case .old: return ["idoso", "pesado-solto"]
+        case .old: return ["idoso-solto", "pesado-solto"]
         case .bowed: return ["abatido", "passeio", "pressa-solto"]
         case .quiet: return ["recolhido", "passeio", "pressa-solto"]
         case .cheerful: return ["passeio", "alegre", "pressa-solto"]
