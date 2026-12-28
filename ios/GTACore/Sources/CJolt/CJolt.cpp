@@ -38,6 +38,8 @@ constexpr float kMinBounceSpeed = 0.3f;
 constexpr float kHeroMaxDepth = 0.08f;
 // Speculative contacts are reported before the shapes meet.
 constexpr float kTouchGap = 0.004f;
+// A world of 4096 bodies has room for 5400 nodes, and each body that enters alone takes one or two.
+constexpr uint32_t kEntriesBeforeOrder = 1024;
 constexpr uint64 kIgnoreHero = uint64(1) << 32;
 
 constexpr BroadPhaseLayer kStill(0);
@@ -145,7 +147,19 @@ struct cj_world {
     BodyInterface &bodies() { return system.GetBodyInterfaceNoLock(); }
     const BodyInterface &bodies() const { return system.GetBodyInterfaceNoLock(); }
 
+    /// Bodies that came in since the tree was in order, and the steps since the last of them. The tree gives the room of its old nodes back
+    /// only in a step, and where nothing is loose there is none: whoever walked on for long enough closed the game, because the engine aborts
+    /// when it has no node left.
+    uint32_t entered = 0, steps = 0;
+    void enter() {
+        steps = 0;
+        if (++entered < kEntriesBeforeOrder) return;
+        entered = 0;
+        system.OptimizeBroadPhase();
+    }
+
     cj_body add(const BodyCreationSettings &settings) {
+        enter();
         const BodyID id = bodies().CreateAndAddBody(settings, EActivation::DontActivate);
         return id.IsInvalid() ? CJ_NO_BODY : id.GetIndexAndSequenceNumber();
     }
@@ -192,6 +206,7 @@ void cj_world_destroy(cj_world *w) {
 
 bool cj_world_step(cj_world *w, float dt) {
     w->listener.touches.clear();
+    if (++w->steps > 3) w->entered = 0;
     return w->system.Update(dt, 1, &w->scratch, &w->jobs) == EPhysicsUpdateError::None;
 }
 
@@ -345,7 +360,7 @@ void cj_loosen(cj_world *w, cj_body body) {
 void cj_set_enabled(cj_world *w, cj_body body, bool enabled) {
     const BodyID id(body);
     if (w->bodies().IsAdded(id) == enabled) return;
-    if (enabled) w->bodies().AddBody(id, EActivation::DontActivate);
+    if (enabled) w->enter(), w->bodies().AddBody(id, EActivation::DontActivate);
     else w->bodies().RemoveBody(id);
 }
 

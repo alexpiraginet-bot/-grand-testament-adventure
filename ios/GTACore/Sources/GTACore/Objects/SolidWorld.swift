@@ -64,11 +64,26 @@ final class SolidWorld {
                    cj_quat(Rotation3(yaw: b.rot)), Float(friction), Float(bounce))
     }
 
-    /// Two triangles of the drawn ground, split along the +X/-Z diagonal.
+    /// The two triangles of the drawn ground, split along the +X/-Z diagonal, in small pieces that lie in the same two planes. Above a triangle of
+    /// twelve metres the engine now and then finds the wrong way out for a thing of twenty centimetres that has just touched it: downwards. The thing
+    /// was pushed through the ground and fell for ever.
+    private static let cells = 8
+
     func addTile(x: Double, z: Double, side: Double, heights h: [Double], friction: Double, bounce: Double) -> cj_body {
-        let corners = [Point3(x: 0, y: h[0], z: 0), Point3(x: side, y: h[1], z: 0),
-                       Point3(x: 0, y: h[2], z: side), Point3(x: side, y: h[3], z: side)].map { cj_vec3($0) }
-        return cj_add_ground(world, corners, 4, [0, 2, 1, 2, 3, 1], 2, cj_vec3(Point3(x: x, y: 0, z: z)), Float(friction), Float(bounce))
+        let n = Self.cells, step = side / Double(n)
+        func height(_ i: Int, _ j: Int) -> Double {
+            let u = Double(i) / Double(n), w = Double(j) / Double(n)
+            return i + j <= n ? h[0] + (h[1] - h[0]) * u + (h[2] - h[0]) * w : h[3] + (h[2] - h[3]) * (1 - u) + (h[1] - h[3]) * (1 - w)
+        }
+        var points: [cj_vec3] = [], list: [UInt32] = []
+        for j in 0...n { for i in 0...n { points.append(cj_vec3(Point3(x: Double(i) * step, y: height(i, j), z: Double(j) * step))) } }
+        for j in 0..<n {
+            for i in 0..<n {
+                let a = UInt32(j * (n + 1) + i), b = a + 1, c = a + UInt32(n + 1), d = c + 1
+                list += [a, c, b, c, d, b]
+            }
+        }
+        return cj_add_ground(world, points, UInt32(points.count), list, UInt32(list.count / 3), cj_vec3(Point3(x: x, y: 0, z: z)), Float(friction), Float(bounce))
     }
 
     func addPerson(hero: Bool, radius: Double, height: Double, at p: Point3, tag: Int) -> cj_body {
