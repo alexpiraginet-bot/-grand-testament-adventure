@@ -1,8 +1,29 @@
 # Grand Testament Adventure
 
-Jogo em terceira pessoa para navegador e Windows. A série de Reels do Bíblia Conectada deu origem ao episódio. A paisagem combina dados modernos de elevação com uma interpretação artística de Cafarnaum no século I.
+![Jesus na rua de Cafarnaum, entre moradores e bancas, com o lago ao fundo](docs/imagens/iphone/vila-deitado.jpg)
+
+*Versão para iPhone, no simulador, em 27/12/2026.*
+
+Jogo em terceira pessoa para navegador e Windows, com uma versão para iPhone em desenvolvimento. A série de Reels do Bíblia Conectada deu origem ao episódio. A paisagem combina dados modernos de elevação com uma interpretação artística de Cafarnaum no século I.
 
 **Pescadores de gente · Marcos 1:16–20** é o primeiro episódio. Desça à praia, chame Simão e André, depois Tiago e João. As falas marcadas como Escritura seguem a Bíblia Livre. Também é possível escolher **Explorar Cafarnaum** para visitar a feira, entrar nas casas, cuidar dos animais, transportar objetos e remar no lago.
+
+## Versão para iPhone · em desenvolvimento
+
+O jogo está sendo refeito em Swift e Metal como aplicativo próprio. Já tem a abertura que desce do céu até Jesus, a vila
+habitada, o lago, 18 missões e o mundo aberto da Galileia. Compila no Xcode e roda no simulador. **Ainda não está na App
+Store e nunca rodou num iPhone de verdade.**
+
+| Do céu | até a rua | a vila | o lago |
+| --- | --- | --- | --- |
+| <img src="docs/imagens/iphone/descida-2.jpg" width="200" alt="Cafarnaum vista de cima, com o lago ao fundo"> | <img src="docs/imagens/iphone/descida-4.jpg" width="200" alt="Jesus de costas no começo da rua, com moradores à frente"> | <img src="docs/imagens/iphone/vila-2.jpg" width="200" alt="Uma pastora fala com Jesus na rua"> | <img src="docs/imagens/iphone/lago-2.jpg" width="200" alt="Jesus na praia de seixos, com um barco no lago"> |
+
+*Fotos do simulador, versão `0deb91e`.*
+
+[Mais fotos, lista das missões, o que já foi verificado e o que falta](docs/IPHONE.md) ·
+[Código da versão para iPhone](https://github.com/alexpiraginet-bot/-grand-testament-adventure/tree/claude/ios-nativo-swift-250a68/ios)
+
+As seções abaixo tratam das versões para navegador e Windows.
 
 ## Física de Cafarnaum · R36
 
